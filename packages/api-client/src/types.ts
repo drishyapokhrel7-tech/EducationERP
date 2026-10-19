@@ -2545,6 +2545,9 @@ export interface LedgerEntry {
 
 export interface AccountLedger {
   account: AccountRecord;
+  // Balance before the first line in the requested window, and after the last.
+  opening: number;
+  closing: number;
   lines: LedgerEntry[];
 }
 
@@ -2637,6 +2640,30 @@ export interface IncomeStatement {
   totalIncome: number;
   totalExpenses: number;
   netIncome: number;
+}
+
+export interface VatRegisterRow {
+  id: string;
+  date: string;
+  entryNumber: string | null;
+  memo: string;
+  // Income (sales) or expense (purchases) booked in the same journal
+  // entry as the VAT line.
+  taxable: number;
+  vat: number;
+}
+
+export interface VatReport {
+  from: string | null;
+  to: string;
+  exemptSales: number;
+  taxableSales: number;
+  outputVat: number;
+  taxablePurchases: number;
+  inputVat: number;
+  netVatPayable: number;
+  sales: VatRegisterRow[];
+  purchases: VatRegisterRow[];
 }
 
 // eSewa online payment (Phase 7 slice 7a-2).
@@ -4710,6 +4737,12 @@ export interface OcrScanResult {
   edition: string | null;
   isbn: string | null;
   lowConfidence: boolean;
+}
+
+// Raw OCR of a single cropped cover region — backs the manual
+// "select the title" / "select the author" flow, no field-guessing.
+export interface OcrRegionResult {
+  text: string;
 }
 
 // Substitute teacher assignment — deliberately its own narrow shapes

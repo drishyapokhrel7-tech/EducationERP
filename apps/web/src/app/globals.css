@@ -147,3 +147,16 @@
     @apply font-sans;
   }
 }
+/* Printing a report (Financial Reports → Print): drop the sidebar, top
+   bar and on-screen-only controls so only the statement itself prints. */
+@media print {
+  aside,
+  header,
+  .no-print {
+    display: none !important;
+  }
+  main {
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+}

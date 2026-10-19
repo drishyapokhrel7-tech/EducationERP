@@ -112,6 +112,12 @@ export class AccountingController {
     await sendTableResponse(res, table, "balance-sheet", "Balance Sheet", format);
   }
 
+  @Get("reports/vat")
+  @RequirePermissions("accounting:view")
+  getVatReport(@CurrentUser() user: JwtPayload, @Query() query: PeriodQueryDto) {
+    return this.accounting.getVatReport(user.organizationId, query);
+  }
+
   @Get("reports/income-statement")
   @RequirePermissions("accounting:view")
   getIncomeStatement(@CurrentUser() user: JwtPayload, @Query() query: PeriodQueryDto) {

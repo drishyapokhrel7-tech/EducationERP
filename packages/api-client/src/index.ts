@@ -255,6 +255,8 @@ import type {
   LibraryMostBorrowedReportRow,
   IsbnLookupResult,
   OcrScanResult,
+  OcrRegionResult,
+  VatReport,
   CreateMessageTemplateInput,
   MessageTemplateRecord,
   CreateMessageInput,
@@ -1638,6 +1640,13 @@ export function createApiClient({
       requestBlob(
         `/organizations/me/accounting/reports/balance-sheet/export?format=${format}${asOf ? `&asOf=${asOf}` : ""}`,
       ),
+    getVatReport: (from?: string, to?: string) => {
+      const params = new URLSearchParams();
+      if (from) params.set("from", from);
+      if (to) params.set("to", to);
+      const qs = params.toString();
+      return request<VatReport>(`/organizations/me/accounting/reports/vat${qs ? `?${qs}` : ""}`);
+    },
     getIncomeStatement: (from?: string, to?: string) => {
       const params = new URLSearchParams();
       if (from) params.set("from", from);
@@ -2231,6 +2240,11 @@ export function createApiClient({
       const form = new FormData();
       form.append("image", file);
       return requestForm<OcrScanResult>("/organizations/me/library/books/ocr-scan", form);
+    },
+    ocrScanBookCoverRegion: (file: File | Blob) => {
+      const form = new FormData();
+      form.append("image", file);
+      return requestForm<OcrRegionResult>("/organizations/me/library/books/ocr-scan-region", form);
     },
     issueBook: (input: IssueBookInput) =>
       request<LibraryTransactionRecord>("/organizations/me/library/transactions/issue", {

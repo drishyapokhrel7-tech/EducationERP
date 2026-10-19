@@ -18,6 +18,7 @@ import {
   ClipboardList,
   CreditCard,
   FileQuestion,
+  FileSpreadsheet,
   Fingerprint,
   GraduationCap,
   ScrollText,
@@ -118,6 +119,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/dashboard/finance", label: "Finance", icon: Wallet },
       { href: "/dashboard/accounting", label: "Accounting", icon: Calculator },
+      { href: "/dashboard/financial-reports", label: "Financial Reports", icon: FileSpreadsheet },
     ],
   },
   {

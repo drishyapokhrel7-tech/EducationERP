@@ -45,8 +45,10 @@ const DEFAULT_ACCOUNTS: { code: string; name: string; type: AccountType }[] = [
   { code: "1000", name: "Cash", type: "ASSET" },
   { code: "1010", name: "Bank", type: "ASSET" },
   { code: "1100", name: "Accounts Receivable", type: "ASSET" },
+  { code: "1200", name: "VAT Receivable (Input VAT)", type: "ASSET" },
   { code: "2100", name: "Salary Payable", type: "LIABILITY" },
   { code: "2200", name: "Deductions Payable", type: "LIABILITY" },
+  { code: "2300", name: "VAT Payable (Output VAT)", type: "LIABILITY" },
   { code: "3000", name: "Retained Earnings", type: "EQUITY" },
   { code: "4000", name: "Fee Revenue", type: "INCOME" },
   { code: "5000", name: "Salary Expense", type: "EXPENSE" },
@@ -187,15 +189,25 @@ export class AccountingService {
       // balance instead of resetting to zero at the window's edge.
       const sign = isDebitNormal(account.type) ? 1 : -1;
       let balance = 0;
+      // opening = everything before the window; closing = balance after
+      // the last line inside it (equals opening when the window is empty).
+      let opening = 0;
       const rows: { line: (typeof allLines)[number]; runningBalance: number }[] = [];
       for (const line of allLines) {
-        balance += sign * (toNumber(line.debit) - toNumber(line.credit));
         const date = line.journalEntry.date;
-        if (query.from && date < new Date(query.from)) continue;
+        const delta = sign * (toNumber(line.debit) - toNumber(line.credit));
+        if (query.from && date < new Date(query.from)) {
+          opening += delta;
+          balance += delta;
+          continue;
+        }
         if (query.to && date > new Date(query.to)) continue;
+        balance += delta;
         rows.push({ line, runningBalance: balance });
       }
       return {
+        opening,
+        closing: rows.length ? rows[rows.length - 1].runningBalance : opening,
         account,
         lines: rows.map((r) => ({
           id: r.line.id,
@@ -509,6 +521,78 @@ export class AccountingService {
         totalIncome,
         totalExpenses,
         netIncome: totalIncome - totalExpenses,
+      };
+    });
+  }
+
+  // VAT return, read straight off the ledger rather than a separate VAT
+  // table: Output VAT is whatever was credited to "2300 VAT Payable",
+  // Input VAT whatever was debited to "1200 VAT Receivable", and each
+  // entry's taxable value is the income (sales) or expense (purchases)
+  // booked in that same journal entry. Income booked in an entry with no
+  // Output VAT line counts as VAT-exempt — which is where school fees
+  // land, since tuition is exempt in Nepal.
+  async getVatReport(organizationId: string, query: { from?: string; to?: string }) {
+    return this.prisma.withTenant(organizationId, async (tx) => {
+      await this.ensureDefaultAccounts(tx, organizationId);
+      const dateFilter: Prisma.JournalEntryWhereInput["date"] = {};
+      if (query.from) dateFilter.gte = new Date(query.from);
+      if (query.to) dateFilter.lte = new Date(query.to);
+      const entries = await tx.journalEntry.findMany({
+        where: {
+          organizationId,
+          status: { not: "VOID" },
+          ...(query.from || query.to ? { date: dateFilter } : {}),
+        },
+        include: { lines: { include: { account: true } } },
+        orderBy: { date: "asc" },
+      });
+      type Row = { id: string; date: Date; entryNumber: string | null; memo: string; taxable: number; vat: number };
+      const sales: Row[] = [];
+      const purchases: Row[] = [];
+      let exemptSales = 0;
+      let taxableSales = 0;
+      let outputVat = 0;
+      let taxablePurchases = 0;
+      let inputVat = 0;
+      for (const entry of entries) {
+        let income = 0;
+        let expense = 0;
+        let output = 0;
+        let input = 0;
+        for (const line of entry.lines) {
+          const debit = toNumber(line.debit);
+          const credit = toNumber(line.credit);
+          if (line.account.code === "2300") output += credit - debit;
+          else if (line.account.code === "1200") input += debit - credit;
+          else if (line.account.type === "INCOME") income += credit - debit;
+          else if (line.account.type === "EXPENSE") expense += debit - credit;
+        }
+        const row = { id: entry.id, date: entry.date, entryNumber: entry.entryNumber, memo: entry.memo };
+        if (output !== 0) {
+          sales.push({ ...row, taxable: income, vat: output });
+          taxableSales += income;
+          outputVat += output;
+        } else if (income !== 0) {
+          exemptSales += income;
+        }
+        if (input !== 0) {
+          purchases.push({ ...row, taxable: expense, vat: input });
+          taxablePurchases += expense;
+          inputVat += input;
+        }
+      }
+      return {
+        from: query.from ?? null,
+        to: query.to ?? new Date().toISOString(),
+        exemptSales,
+        taxableSales,
+        outputVat,
+        taxablePurchases,
+        inputVat,
+        netVatPayable: outputVat - inputVat,
+        sales,
+        purchases,
       };
     });
   }

@@ -280,6 +280,19 @@ export class LibraryService {
   // from an unlabeled short line, which would trade a null (safe,
   // obviously "not found") for a wrong guess silently written into the
   // form.
+  // Raw OCR of a single cropped region — no field-guessing heuristic,
+  // unlike ocrScanCover below. This backs the manual "select the title
+  // on the cover / select the author on the cover" flow: the person
+  // already knows which text is which by drawing the box around it,
+  // so there's nothing for a title-vs-author heuristic to do here —
+  // it would only risk re-introducing the exact misclassification
+  // (e.g. an author line stealing the title slot) the manual flow
+  // exists to let a person route around.
+  async ocrRawText(buffer: Buffer) {
+    const { text } = await recognizeCover(buffer);
+    return { text: text.trim() };
+  }
+
   async ocrScanCover(buffer: Buffer) {
     const { text, confidence } = await recognizeCover(buffer);
     const allLines = text

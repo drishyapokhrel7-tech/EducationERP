@@ -113,6 +113,20 @@ export class LibraryController {
     return this.library.ocrScanCover(file.buffer);
   }
 
+  // Backs the manual title/author region-selection flow — the client
+  // crops the cover image down to just the box the person drew before
+  // uploading, so this reads whatever text is in that crop with no
+  // field-guessing (see ocrRawText's own comment for why).
+  @Post("books/ocr-scan-region")
+  @RequirePermissions("library:manage")
+  @UseInterceptors(FileInterceptor("image", IMAGE_UPLOAD_OPTIONS))
+  ocrScanRegion(@UploadedFile() file: Express.Multer.File | undefined) {
+    if (!file) {
+      throw new BadRequestException("No file uploaded (expected a multipart field named 'image')");
+    }
+    return this.library.ocrRawText(file.buffer);
+  }
+
   @Post("transactions/issue")
   @RequirePermissions("library:manage")
   issueBook(@CurrentUser() user: JwtPayload, @Body() dto: IssueBookDto) {
