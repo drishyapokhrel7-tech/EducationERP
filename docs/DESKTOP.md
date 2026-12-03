@@ -3,8 +3,8 @@
 `apps/desktop` is the whole Education ERP running on one school PC, so the school
 keeps working when the internet is down. It follows the GarmentERP Desktop layout
 (`~/website/GarmentERPDesktop`, see its `DESKTOP.md`): an Electron app with a
-built-in server, a database on the PC, a tray icon, and (coming) phones on the
-school LAN and syncing with the web system.
+built-in server, a database on the PC, a tray icon, two-way sync with the web
+system, and (coming) phones on the school LAN.
 
 ```
  School PC: Ovexa Education
@@ -13,7 +13,8 @@ school LAN and syncing with the web system.
    │                  /api  → API      (services/api, unchanged, DESKTOP_MODE=1)
    ├─ Postgres 17 (embedded-postgres) on 127.0.0.1:54329, data in <app data>/pgdata
    ├─ <app data>/files   uploaded files (STORAGE_DRIVER=local)
-   └─ <app data>/logs    api.log, web.log
+   ├─ <app data>/logs    api.log, web.log
+   └─ sync agent  ⇄  web system API  /sync/*   (every 15 s, and 2 s after a write)
 ```
 
 Unlike GarmentERP, which stores everything in SQLite, this app runs a real
@@ -55,17 +56,79 @@ minute), behind a splash screen. Later starts take a few seconds.
   installers, face embeddings are stored as `real[]` on the desktop, and face
   matching (camera recognition, library face check) needs the cloud.
 
+## Syncing with the web system
+
+A desktop is linked to one school (organization) on the web system. Linking
+needs an **empty** desktop: it downloads the school and replaces the desktop's
+seeded system roles and permissions with the web system's, so ids match.
+
+**Linking.** On first start with no school on the PC, the window opens
+`/desktop/link`. Later, *File → Sync with web system…* or the sync pill in the top
+bar. A school admin enters the web system's API address, signs in (with the web
+system's CAPTCHA, typed by the person), and names the PC. The cloud returns a
+device token (`orgId.deviceId.secret`; only its sha256 is stored, in
+`sync_devices`), kept in `config.json` as `sync`. The desktop then downloads every
+synced table page by page. The `/desktop/*` routes answer on the PC itself only
+(loopback), never to the LAN. Set `EDU_CLOUD_URL` to pre-fill the address.
+
+**Change capture.** Migration `20261204090000_sync_change_capture` adds, on both
+sides:
+
+- `_sync_changes(seq, tableName, rowId, op, organizationId, origin, changedAt)`,
+  filled by the `_sync_capture` trigger on every synced table. `origin` is
+  `app.sync_origin` (NULL = a normal write; on the cloud, the device id when a
+  device pushed it).
+- `_sync_install_triggers()`, which puts the trigger on every table except a
+  short exclusion list (sessions, CAPTCHAs, verification codes, platform-wide
+  tables, face embeddings). Its arguments say how a row belongs to a school:
+  own `organizationId`, the organization itself, via a parent row
+  (`role_permissions` → `roles`, `user_roles` → `users`), or the shared
+  `permissions` catalogue (read-only for devices).
+- **Any later migration that adds a table must end with
+  `SELECT "_sync_install_triggers"();`** or the new table won't sync.
+
+**The loop** (`apps/desktop/electron/main/sync/agent.ts`): push, then pull.
+
+- Push: local changes since the push cursor, one per row with its current state,
+  in batches under 80 KB. The cloud (`services/api/src/modules/sync`) checks each
+  row belongs to the device's school and applies it in its own savepoint.
+- Conflicts are decided on the cloud: a delete wins; otherwise the newer change
+  wins (by each side's clock). Both versions go to `sync_conflicts`. When the
+  cloud keeps its own version it re-queues it, so the desktop gets it on the
+  same pull.
+- Pull: changes since the pull cursor that the device didn't make itself, as
+  each row's current state, applied with `session_replication_role = replica`
+  (no triggers, no foreign-key ordering) in the same transaction that moves
+  the cursor. Rows edited locally and not yet pushed are skipped this round.
+- Rows the cloud refuses are listed on the Sync page (`_desktop_sync_failures`).
+- The device sends its newest migration name; a desktop on another schema
+  version is told to update instead of syncing.
+
+**Testing.** `pnpm --filter @education-erp/desktop test:sync` (after
+`build:api`) runs a stand-in cloud (second embedded Postgres + the real API) and
+a desktop database, and checks linking, both directions, deletes, both conflict
+outcomes, offline and reconnect, school isolation, and token/schema refusals.
+
 ## Status
 
 | Phase | What | State |
 |---|---|---|
 | 1 | Desktop shell: Postgres, API, web UI, gateway, tray, menus | done (macOS tested from source; backups not yet: the bundled Postgres has no `pg_dump`) |
-| 2 | Link to the school's cloud account, first download | planned |
-| 3 | Two-way sync with conflict list | planned |
+| 2 | Link to the school's cloud account, first download | built; tested against a local stand-in cloud, not yet against Neon |
+| 3 | Two-way sync with conflict list | built; same. Conflict list is recorded on the cloud, not yet shown in a UI |
 | 4 | Phones on the LAN (QR pairing) | planned |
 | 5 | Windows and macOS installers, auto-update | planned |
 
 ## Known gaps
+
+- **Uploaded files** don't sync yet: the rows do, the files in `files/` don't.
+- **Duplicate numbers**: two sides issuing the same receipt or student number
+  offline is refused by the unique index and listed as a failed row; automatic
+  renumbering is not built.
+- **Clocks**: "newer wins" trusts each side's clock.
+- **`_sync_changes` grows** without pruning for now.
+- **Face matching** stays cloud-only (no pgvector on the desktop), and
+  `face_embeddings` don't sync.
 
 - **Backups**: the embedded Postgres build ships without `pg_dump`. Daily backups
   arrive with the installers (phase 5), which will bundle it.

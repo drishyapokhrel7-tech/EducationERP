@@ -3,8 +3,10 @@ import type http from "node:http";
 import path from "node:path";
 import { dataDir, loadConfig, saveConfig, type DesktopConfig } from "./config";
 import { startPostgres, type RunningPostgres } from "./postgres";
-import { sourcePaths, startGateway, startServices, type RunningServices } from "./services";
+import { runNodeToEnd, sourcePaths, startGateway, startServices, type RunningServices } from "./services";
 import { createSplash, setSplashMessage } from "./splash";
+import { handleDesktopRoute } from "./desktop-routes";
+import { SyncAgent } from "./sync/agent";
 
 // Ovexa Education desktop: the whole ERP on this PC. The built-in
 // Postgres, API and web UI start here; the window shows the UI through
@@ -20,6 +22,10 @@ let services: RunningServices | null = null;
 let gateway: http.Server | null = null;
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
+let syncAgent: SyncAgent | null = null;
+let syncSoon: NodeJS.Timeout | null = null;
+// First start with no school on this PC: offer linking before the ERP.
+let startPath = "/dashboard";
 let quitting = false;
 let trayHintShown = false;
 
@@ -93,7 +99,25 @@ function showMainWindow(): void {
   mainWindow.on("closed", () => {
     mainWindow = null;
   });
-  void mainWindow.loadURL(`${local}/dashboard`);
+  void mainWindow.loadURL(`${local}${startPath}`);
+}
+
+function openSyncPage(): void {
+  showMainWindow();
+  void mainWindow?.loadURL(`${localUrl()}/desktop/sync`);
+}
+
+const SYNC_LABEL: Record<string, string> = {
+  unlinked: "Not linked to a web system",
+  idle: "Synced with the web system",
+  syncing: "Syncing…",
+  offline: "Offline: changes wait on this PC",
+  error: "Sync problem: open Sync to see it",
+};
+
+function updateSyncTray(status: { state: string; pending: number }): void {
+  const waiting = status.pending ? ` (${status.pending} waiting)` : "";
+  tray?.setToolTip(`${APP_NAME}: ${SYNC_LABEL[status.state] ?? status.state}${waiting}`);
 }
 
 function quit(): void {
@@ -109,6 +133,7 @@ function buildMenus(): void {
       {
         label: "File",
         submenu: [
+          { label: "Sync with web system…", click: openSyncPage },
           { label: "Open in web browser", click: () => void shell.openExternal(localUrl()) },
           { label: "Open data folder", click: () => void shell.openPath(dataDir()) },
           { label: "Open logs folder", click: () => void shell.openPath(dataDir("logs")) },
@@ -147,6 +172,7 @@ function buildMenus(): void {
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: `Open ${APP_NAME}`, click: showMainWindow },
+      { label: "Sync with web system…", click: openSyncPage },
       { type: "separator" },
       { label: "Quit", click: quit },
     ]),
@@ -161,11 +187,50 @@ async function boot(): Promise<void> {
   try {
     config = loadConfig();
     const paths = sourcePaths(repoRoot);
-    db = await startPostgres(config, paths.migrations, progress);
+    db = await startPostgres(
+      {
+        databaseDir: dataDir("pgdata"),
+        port: config.pgPort,
+        superPassword: config.pgSuperPassword,
+        runtimePassword: config.pgRuntimePassword,
+      },
+      paths.migrations,
+      progress,
+    );
+    // System roles and permissions. Idempotent, so it runs on every start
+    // and picks up roles/permissions added by an update.
+    progress("Checking roles and permissions…");
+    await runNodeToEnd("seed", paths.apiSeed, { DATABASE_URL: db.ownerUrl });
     progress("Starting the ERP…");
     services = await startServices(config, db, paths);
+    const agent = new SyncAgent(db.client, config.sync ?? null, updateSyncTray);
+    syncAgent = agent;
+    if (config.sync) agent.start();
+    else if (await agent.isEmpty()) startPath = "/desktop/link";
     // This PC only for now; phones on the LAN arrive with pairing.
-    gateway = await startGateway(config.port, "127.0.0.1", services);
+    gateway = await startGateway(config.port, "127.0.0.1", services, {
+      intercept: (req, res) =>
+        handleDesktopRoute(
+          {
+            agent,
+            defaultCloudUrl: process.env.EDU_CLOUD_URL ?? config.defaultCloudUrl ?? "",
+            saveLink: (link) => {
+              config.sync = link;
+              saveConfig(config);
+              agent.start();
+            },
+          },
+          req,
+          res,
+        ),
+      // Send a change made here up within a couple of seconds, not at the
+      // next 15-second tick.
+      onApiWrite: () => {
+        if (!agent.linked) return;
+        if (syncSoon) clearTimeout(syncSoon);
+        syncSoon = setTimeout(() => void agent.syncNow(), 2000);
+      },
+    });
     buildMenus();
     showMainWindow();
     mainWindow?.once("ready-to-show", () => splash.destroy());
@@ -200,6 +265,7 @@ if (!app.requestSingleInstanceLock()) {
     if (!db) return;
     // Stop the services, then shut the database down cleanly before exiting.
     event.preventDefault();
+    syncAgent?.stop();
     gateway?.close();
     services?.stop();
     const pg = db;

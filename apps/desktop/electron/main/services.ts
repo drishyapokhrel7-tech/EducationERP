@@ -10,6 +10,8 @@ import type { RunningPostgres } from "./postgres";
 // monorepo itself; packaged builds (phase 5) copy them under resources/.
 export interface AppPaths {
   apiMain: string;
+  /** The API's seed: system roles and the permission catalogue. */
+  apiSeed: string;
   webServer: string;
   migrations: string;
 }
@@ -17,6 +19,7 @@ export interface AppPaths {
 export function sourcePaths(repoRoot: string): AppPaths {
   return {
     apiMain: path.join(repoRoot, "services/api/dist/src/main.js"),
+    apiSeed: path.join(repoRoot, "services/api/dist/prisma/seed.js"),
     webServer: path.join(repoRoot, "apps/web/.next-desktop/standalone/apps/web/server.js"),
     migrations: path.join(repoRoot, "services/api/prisma/migrations"),
   };
@@ -72,6 +75,17 @@ function runNode(name: string, script: string, env: Record<string, string>, cwd:
   child.stdout?.pipe(log);
   child.stderr?.pipe(log);
   return child;
+}
+
+// Runs a one-off script (the seed) and waits for it to finish.
+export function runNodeToEnd(name: string, script: string, env: Record<string, string>): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = runNode(name, script, env, path.dirname(script));
+    child.on("error", reject);
+    child.on("exit", (code) =>
+      code === 0 ? resolve() : reject(new Error(`${name} failed (exit ${code}). See logs/${name}.log.`)),
+    );
+  });
 }
 
 export interface RunningServices {
@@ -143,8 +157,15 @@ export function startGateway(
   port: number,
   host: string,
   services: RunningServices,
+  hooks: {
+    /** Serves a request itself (the /desktop/ pages); true when handled. */
+    intercept?: (req: http.IncomingMessage, res: http.ServerResponse) => boolean;
+    /** Called after the API answers a write (POST/PUT/PATCH/DELETE). */
+    onApiWrite?: () => void;
+  } = {},
 ): Promise<http.Server> {
   const server = http.createServer((req, res) => {
+    if (hooks.intercept?.(req, res)) return;
     const url = req.url ?? "/";
     const toApi = url === "/api" || url.startsWith("/api/");
     const upstream = http.request(
@@ -163,6 +184,9 @@ export function startGateway(
       (up) => {
         res.writeHead(up.statusCode ?? 502, up.headers);
         up.pipe(res);
+        if (toApi && req.method !== "GET" && req.method !== "HEAD" && (up.statusCode ?? 500) < 400) {
+          up.once("end", () => hooks.onApiWrite?.());
+        }
       },
     );
     upstream.on("error", () => {

@@ -2,7 +2,6 @@ import pg from "pg";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { dataDir, type DesktopConfig } from "./config";
 
 // The ERP's own Postgres, inside the app's data folder. Same engine as the
 // cloud database (Neon), so the API runs unchanged: row-level security,
@@ -24,20 +23,29 @@ export interface RunningPostgres {
 
 export type Progress = (message: string) => void;
 
+// No Electron imports in this file: the sync test harness
+// (scripts/sync-harness.ts) starts a stand-in cloud database with it too.
+export interface PostgresOptions {
+  databaseDir: string;
+  port: number;
+  superPassword: string;
+  runtimePassword: string;
+}
+
 export async function startPostgres(
-  config: DesktopConfig,
+  config: PostgresOptions,
   migrationsDir: string,
   progress: Progress,
 ): Promise<RunningPostgres> {
-  const databaseDir = dataDir("pgdata");
+  const databaseDir = config.databaseDir;
   const firstStart = !fs.existsSync(path.join(databaseDir, "PG_VERSION"));
   // embedded-postgres is ESM-only; the main process is bundled as CommonJS.
   const { default: EmbeddedPostgres } = await import("embedded-postgres");
   const server = new EmbeddedPostgres({
     databaseDir,
     user: SUPERUSER,
-    password: config.pgSuperPassword,
-    port: config.pgPort,
+    password: config.superPassword,
+    port: config.port,
     persistent: true,
     authMethod: "scram-sha-256",
     // Only this PC can reach the database; LAN devices go through the API.
@@ -56,9 +64,9 @@ export async function startPostgres(
   const client = (database = DB_NAME) =>
     new pg.Client({
       host: "127.0.0.1",
-      port: config.pgPort,
+      port: config.port,
       user: SUPERUSER,
-      password: config.pgSuperPassword,
+      password: config.superPassword,
       database,
     });
 
@@ -68,7 +76,7 @@ export async function startPostgres(
     const exists = await admin.query("SELECT 1 FROM pg_database WHERE datname = $1", [DB_NAME]);
     if (exists.rowCount === 0) await admin.query(`CREATE DATABASE ${DB_NAME}`);
     const role = await admin.query("SELECT 1 FROM pg_roles WHERE rolname = $1", [RUNTIME_ROLE]);
-    const pw = config.pgRuntimePassword.replace(/'/g, "''");
+    const pw = config.runtimePassword.replace(/'/g, "''");
     await admin.query(
       role.rowCount === 0
         ? `CREATE ROLE ${RUNTIME_ROLE} LOGIN NOBYPASSRLS PASSWORD '${pw}'`
@@ -85,6 +93,10 @@ export async function startPostgres(
     const available = await db.query("SELECT 1 FROM pg_available_extensions WHERE name = 'vector'");
     pgvector = (available.rowCount ?? 0) > 0;
     await migrate(db, migrationsDir, pgvector, progress);
+    // Sync change capture on every synced table, including tables added by
+    // migrations written before they called this themselves.
+    const hasInstaller = await db.query(`SELECT 1 FROM pg_proc WHERE proname = '_sync_install_triggers'`);
+    if (hasInstaller.rowCount) await db.query(`SELECT "_sync_install_triggers"()`);
     // The cloud database got these grants by hand; here they are applied
     // after every migration run so new tables are reachable by the API.
     await db.query(`
@@ -98,10 +110,10 @@ export async function startPostgres(
   }
 
   const url = (user: string, password: string) =>
-    `postgresql://${user}:${encodeURIComponent(password)}@127.0.0.1:${config.pgPort}/${DB_NAME}`;
+    `postgresql://${user}:${encodeURIComponent(password)}@127.0.0.1:${config.port}/${DB_NAME}`;
   return {
-    ownerUrl: url(SUPERUSER, config.pgSuperPassword),
-    runtimeUrl: url(RUNTIME_ROLE, config.pgRuntimePassword),
+    ownerUrl: url(SUPERUSER, config.superPassword),
+    runtimeUrl: url(RUNTIME_ROLE, config.runtimePassword),
     pgvector,
     stop: () => server.stop(),
     client: () => client(),

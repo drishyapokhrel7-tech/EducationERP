@@ -6,12 +6,13 @@
   "description": "Ovexa Education desktop app: the full ERP on this PC, working offline and syncing with the web system.",
   "main": "out/main/index.js",
   "scripts": {
-    "build:api": "pnpm --dir ../.. --filter ./services/api build",
+    "build:api": "pnpm --dir ../.. --filter @education-erp/api build",
     "build:web": "cd ../web && DESKTOP_BUILD=1 NEXT_PUBLIC_API_URL=/api next build && node ../desktop/scripts/prepare-web.mjs",
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "start": "electron-vite preview",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test:sync": "esbuild scripts/sync-harness.ts --bundle --platform=node --format=cjs --packages=external --outfile=out/sync-harness.cjs --log-level=warning && node out/sync-harness.cjs"
   },
   "dependencies": {
     "embedded-postgres": "17.11.0-beta.19",

@@ -71,6 +71,8 @@ model Organization {
   users                          User[]
   roles                          Role[]
   auditLogs                      AuditLog[]
+  syncDevices                    SyncDevice[]
+  syncConflicts                  SyncConflict[]
   loginEvents                    LoginEvent[]
   accessPolicies                 AccessPolicy[]
   faculties                      Faculty[]
@@ -754,6 +756,65 @@ model AuditLog {
   // trail views, future retention jobs) filters by date range.
   @@index([createdAt])
   @@map("audit_logs")
+}
+
+// Desktop sync (docs/DESKTOP.md). One row per change to a synced table,
+// written by the _sync_capture trigger (migration
+// 20261204090000_sync_change_capture), never by application code.
+// organizationId is null for shared catalogue rows (permissions, system
+// roles); origin is null for this database's own writes, else the
+// SyncDevice whose push the sync service applied.
+model SyncChange {
+  seq            BigInt   @id @default(autoincrement())
+  tableName      String
+  rowId          String
+  op             String   @db.Char(1)
+  organizationId String?
+  origin         String?
+  changedAt      DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+
+  @@index([organizationId, seq])
+  @@index([tableName, rowId, seq])
+  @@map("_sync_changes")
+}
+
+// A desktop app linked to an organization. The token is stored hashed.
+model SyncDevice {
+  id             String    @id @default(uuid())
+  organizationId String
+  name           String
+  platform       String?
+  tokenHash      String
+  linkedById     String?
+  createdAt      DateTime  @default(now())
+  lastSeenAt     DateTime?
+  revokedAt      DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@map("sync_devices")
+}
+
+// The same row changed on the cloud and on a desktop while it was
+// offline: `kept` says which side won ("cloud" or "device"); the other
+// version is kept in discardedRow.
+model SyncConflict {
+  id             String    @id @default(uuid())
+  organizationId String
+  deviceId       String
+  tableName      String
+  rowId          String
+  kept           String
+  keptRow        Json?
+  discardedRow   Json?
+  createdAt      DateTime  @default(now())
+  resolvedAt     DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@map("sync_conflicts")
 }
 
 model AccessPolicy {

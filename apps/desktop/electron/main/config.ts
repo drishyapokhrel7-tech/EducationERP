@@ -2,6 +2,7 @@ import { app } from "electron";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import type { SyncLink } from "./sync/agent";
 
 // Per-install settings, created on first start and kept in the app's
 // data folder. The secrets never leave this PC: database passwords for
@@ -14,6 +15,10 @@ export interface DesktopConfig {
   pgRuntimePassword: string;
   jwtAccessSecret: string;
   platformJwtSecret: string;
+  /** Set once this PC is linked to the school's web system. */
+  sync?: SyncLink;
+  /** Pre-filled web system address on the link page. */
+  defaultCloudUrl?: string;
   window?: { width: number; height: number; x?: number; y?: number; maximized: boolean };
 }
 

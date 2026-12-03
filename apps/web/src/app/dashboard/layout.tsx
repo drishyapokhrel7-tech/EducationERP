@@ -10,6 +10,7 @@ import { GlobalSearchBox } from "@/components/global-search-box";
 import { UserProfilePopover } from "@/components/user-profile-popover";
 import { Sidebar } from "@/components/shell/sidebar";
 import { ThemeToggle } from "@/components/shell/theme-toggle";
+import { DesktopSyncPill } from "@/components/shell/desktop-sync-pill";
 import { findNavItem } from "@/components/shell/nav-config";
 import { useAuth } from "@/lib/auth-context";
 
@@ -127,6 +128,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
             <div className="min-w-0 flex-1 sm:max-w-xs sm:flex-none">
               <GlobalSearchBox />
             </div>
+            <DesktopSyncPill />
             <ThemeToggle />
             <NotificationBell />
             <UserProfilePopover user={user} />
