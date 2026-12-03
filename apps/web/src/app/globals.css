@@ -16,9 +16,9 @@
   --text-sm: 0.9375rem;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-sans);
+  --font-heading: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -61,7 +61,8 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
+  /* Faint cool tint behind the page so white cards visibly lift off it. */
+  --background: oklch(0.982 0.005 258);
   --foreground: oklch(0.17 0.025 258);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.17 0.025 258);
@@ -82,11 +83,11 @@
   --success: oklch(0.596 0.145 163);
   --warning: oklch(0.6 0.17 70);
   --info: oklch(0.6 0.18 250);
-  --chart-1: oklch(0.32 0.135 258);
-  --chart-2: oklch(0.6 0.18 250);
-  --chart-3: oklch(0.596 0.145 163);
-  --chart-4: oklch(0.6 0.17 70);
-  --chart-5: oklch(0.577 0.245 27.325);
+  --chart-1: oklch(0.5 0.19 262);
+  --chart-2: oklch(0.62 0.15 200);
+  --chart-3: oklch(0.6 0.15 160);
+  --chart-4: oklch(0.7 0.16 70);
+  --chart-5: oklch(0.58 0.2 330);
   --radius: 0.75rem;
   /* Dark navy sidebar even in light mode — the "official portal" look. */
   --sidebar: oklch(0.19 0.04 258);
@@ -121,11 +122,11 @@
   --success: oklch(0.68 0.15 163);
   --warning: oklch(0.78 0.15 70);
   --info: oklch(0.68 0.16 250);
-  --chart-1: oklch(0.62 0.19 258);
-  --chart-2: oklch(0.68 0.16 250);
-  --chart-3: oklch(0.68 0.15 163);
-  --chart-4: oklch(0.78 0.15 70);
-  --chart-5: oklch(0.704 0.191 22.216);
+  --chart-1: oklch(0.66 0.17 262);
+  --chart-2: oklch(0.72 0.13 200);
+  --chart-3: oklch(0.7 0.14 160);
+  --chart-4: oklch(0.8 0.14 70);
+  --chart-5: oklch(0.7 0.17 330);
   --sidebar: oklch(0.12 0.03 258);
   --sidebar-foreground: oklch(0.96 0.01 258);
   --sidebar-primary: oklch(0.62 0.19 258);
@@ -145,6 +146,31 @@
   }
   html {
     @apply font-sans;
+  }
+}
+
+/* Thin, unobtrusive scrollbar for the sidebar's long module list. */
+.nav-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: oklch(1 0 0 / 15%) transparent;
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.animate-fade-up {
+  animation: fade-up 0.35s ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-up {
+    animation: none;
   }
 }
 /* Printing a report (Financial Reports → Print): drop the sidebar, top

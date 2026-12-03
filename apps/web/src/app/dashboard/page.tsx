@@ -16,20 +16,30 @@ import {
   YAxis,
 } from "recharts";
 import {
+  Activity,
+  ArrowRight,
   Banknote,
+  BarChart3,
+  BookOpenCheck,
   Building2,
   CalendarCheck,
+  CalendarDays,
   ClipboardList,
   GraduationCap,
   MessageSquare,
   UserPlus,
   Users,
+  Wallet,
+  type LucideIcon,
 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatCard } from "@/components/ui/stat-card";
 import { OnboardingChecklist, type OnboardingStep } from "@/components/dashboard/onboarding-checklist";
 import { api } from "@/lib/api";
 import { formatRelativeTime } from "@/lib/relative-time";
+import { useAuth } from "@/lib/auth-context";
+import { fmtBs } from "@/lib/bs";
+import { toLocalDateString } from "@/lib/local-date";
 
 // The theme's own --chart-1..5 tokens (globals.css) — defined for both
 // light and dark but never actually used by any component until the
@@ -46,14 +56,78 @@ const CHART_COLORS = [
 
 const NPR = new Intl.NumberFormat("en-NP", { style: "currency", currency: "NPR", maximumFractionDigits: 0 });
 
+// Recharts' own tooltip/legend/axis styling, pointed at the theme
+// tokens so charts follow light/dark like the rest of the page.
+const TOOLTIP_STYLE = {
+  background: "var(--popover)",
+  color: "var(--popover-foreground)",
+  border: "1px solid var(--border)",
+  borderRadius: 10,
+  fontSize: 13,
+  boxShadow: "0 8px 24px rgb(0 0 0 / 0.08)",
+};
+const LEGEND_STYLE = { fontSize: 12 };
+const AXIS_TICK = { fontSize: 12, fill: "var(--muted-foreground)" };
+
+// Each action gets its own color so the row can be scanned by color
+// as well as by label.
 const QUICK_ACTIONS = [
-  { href: "/dashboard/students#students", label: "Add student", icon: GraduationCap },
-  { href: "/dashboard/staff#employees", label: "Add employee", icon: UserPlus },
-  { href: "/dashboard/attendance", label: "Take attendance", icon: CalendarCheck },
-  { href: "/dashboard/finance", label: "Record payment", icon: Banknote },
-  { href: "/dashboard/communication", label: "Send message", icon: MessageSquare },
-  { href: "/dashboard/admissions", label: "New admission", icon: ClipboardList },
+  { href: "/dashboard/students#students", label: "Add student", icon: GraduationCap, tone: "bg-chart-1/12 text-chart-1" },
+  { href: "/dashboard/staff#employees", label: "Add employee", icon: UserPlus, tone: "bg-chart-2/12 text-chart-2" },
+  { href: "/dashboard/attendance", label: "Take attendance", icon: CalendarCheck, tone: "bg-chart-3/12 text-chart-3" },
+  { href: "/dashboard/finance", label: "Record payment", icon: Banknote, tone: "bg-chart-4/15 text-chart-4" },
+  { href: "/dashboard/communication", label: "Send message", icon: MessageSquare, tone: "bg-chart-5/12 text-chart-5" },
+  { href: "/dashboard/admissions", label: "New admission", icon: ClipboardList, tone: "bg-primary/10 text-primary" },
 ] as const;
+
+function greeting(now: Date): string {
+  const h = now.getHours();
+  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+}
+
+function HeroFigure({ label, value }: { label: string; value: string | number | undefined }) {
+  return (
+    <div className="rounded-xl bg-white/12 px-3 py-3 backdrop-blur-sm ring-1 ring-white/15 sm:px-4">
+      <p className="text-xl font-semibold tracking-tight sm:text-2xl">{value ?? "—"}</p>
+      <p className="text-xs text-white/70">{label}</p>
+    </div>
+  );
+}
+
+function SkeletonRows({ rows = 5 }: { rows?: number }) {
+  return (
+    <div className="space-y-3" aria-label="Loading">
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="flex items-center gap-3">
+          <div className="bg-muted size-8 shrink-0 animate-pulse rounded-full" />
+          <div className="bg-muted h-3 flex-1 animate-pulse rounded" style={{ maxWidth: `${85 - i * 9}%` }} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function EmptyState({ icon: Icon, text }: { icon: LucideIcon; text: string }) {
+  return (
+    <div className="flex flex-col items-center gap-2 py-8 text-center">
+      <span className="bg-muted text-muted-foreground flex size-10 items-center justify-center rounded-full">
+        <Icon className="size-5" />
+      </span>
+      <p className="text-muted-foreground max-w-xs text-sm">{text}</p>
+    </div>
+  );
+}
+
+function RetryLine({ onRetry }: { onRetry: () => void }) {
+  return (
+    <p className="text-destructive text-sm">
+      Couldn&apos;t load —{" "}
+      <button type="button" onClick={onRetry} className="underline underline-offset-2">
+        retry
+      </button>
+    </p>
+  );
+}
 
 // The library circulation actions (see library.service.ts) stash a
 // human-readable title/borrower in `metadata` specifically so this
@@ -78,25 +152,36 @@ function activityDescription(entry: { action: string; resource: string; metadata
 
 function ChartCard({
   title,
+  description,
+  className,
   loading,
+  error,
+  onRetry,
   empty,
   children,
 }: {
   title: string;
+  description?: string;
+  className?: string;
   loading: boolean;
+  error?: boolean;
+  onRetry?: () => void;
   empty: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <Card>
+    <Card className={className}>
       <CardHeader>
         <CardTitle>{title}</CardTitle>
+        {description ? <CardDescription>{description}</CardDescription> : null}
       </CardHeader>
       <CardContent>
-        {loading ? (
-          <p className="text-muted-foreground text-sm">Loading…</p>
+        {error && onRetry ? (
+          <RetryLine onRetry={onRetry} />
+        ) : loading ? (
+          <div className="bg-muted/60 h-64 animate-pulse rounded-lg" aria-label="Loading" />
         ) : empty ? (
-          <p className="text-muted-foreground text-sm">No data yet.</p>
+          <EmptyState icon={BarChart3} text="No data yet — this chart fills in as records are added." />
         ) : (
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
@@ -118,6 +203,7 @@ function ChartCard({
 // instead, since a home dashboard is exactly what that page already
 // was.
 export default function DashboardPage() {
+  const { user } = useAuth();
   const organizationQuery = useSWR("organization", () => api.getOwnOrganization());
   const organization = organizationQuery.data;
   const campusesQuery = useSWR("campuses", () => api.listCampuses());
@@ -242,133 +328,288 @@ export default function DashboardPage() {
     { label: "Run one report", done: (reportExportsQuery.data ?? []).length > 0, href: "/dashboard/analytics" },
   ];
 
+  const firstName = user?.firstName ?? "";
+  const today = new Date();
+  const adDate = today.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const bsDate = fmtBs(toLocalDateString(today));
+  const collectedPct =
+    financial.data && financial.data.totalInvoiced > 0
+      ? Math.min(100, Math.round((financial.data.totalCollected / financial.data.totalInvoiced) * 100))
+      : null;
+
   return (
-    <div className="max-w-6xl space-y-6">
-      <div>
-        {organization ? (
-          <h1 className="text-2xl font-semibold">{organization.name}</h1>
-        ) : organizationQuery.error ? (
-          <h1 className="text-destructive text-2xl font-semibold">
-            Couldn&apos;t load —{" "}
-            <button
-              type="button"
-              onClick={() => organizationQuery.mutate()}
-              className="underline underline-offset-2"
+    <div className="mx-auto max-w-7xl space-y-6">
+      {/* Welcome banner — who, where and when, before any numbers. */}
+      <section className="animate-fade-up relative overflow-hidden rounded-2xl bg-gradient-to-br from-[oklch(0.36_0.15_262)] via-[oklch(0.42_0.17_268)] to-[oklch(0.48_0.17_300)] p-6 text-white shadow-lg md:p-8">
+        <div
+          className="pointer-events-none absolute inset-0 opacity-[0.08]"
+          style={{
+            backgroundImage:
+              "linear-gradient(white 1px, transparent 1px), linear-gradient(90deg, white 1px, transparent 1px)",
+            backgroundSize: "36px 36px",
+          }}
+          aria-hidden="true"
+        />
+        <div className="pointer-events-none absolute -top-20 -right-16 size-72 rounded-full bg-white/10 blur-3xl" aria-hidden="true" />
+        <div className="relative flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+          <div className="space-y-2">
+            <p className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-medium backdrop-blur">
+              <CalendarDays className="size-3.5" />
+              {adDate} · {bsDate} BS
+            </p>
+            <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">
+              {greeting(today)}
+              {firstName ? `, ${firstName}` : ""} 👋
+            </h1>
+            <p className="max-w-xl text-sm text-white/75">
+              {organization ? (
+                <>
+                  Here&apos;s what&apos;s happening at <span className="font-medium text-white">{organization.name}</span>{" "}
+                  today. Your data is private to your institution.
+                </>
+              ) : organizationQuery.error ? (
+                <button type="button" onClick={() => organizationQuery.mutate()} className="underline underline-offset-2">
+                  Couldn&apos;t load your organization — retry
+                </button>
+              ) : (
+                "Loading your organization…"
+              )}
+            </p>
+          </div>
+          <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:min-w-[420px]">
+            <HeroFigure label="Students" value={operational.data?.activeStudents} />
+            <HeroFigure label="Staff" value={operational.data?.activeStaff} />
+            <HeroFigure
+              label="Fees collected"
+              value={collectedPct === null ? undefined : `${collectedPct}%`}
+            />
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="quick-actions" className="animate-fade-up space-y-3 [animation-delay:60ms]">
+        <h2 id="quick-actions" className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
+          Quick actions
+        </h2>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {QUICK_ACTIONS.map((action) => (
+            <Link
+              key={action.href}
+              href={action.href}
+              className="group border-border/60 bg-card hover:border-primary/30 flex items-center gap-3 rounded-xl border p-3 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md"
             >
-              retry
-            </button>
-          </h1>
-        ) : (
-          <h1 className="text-2xl font-semibold">Loading…</h1>
-        )}
-        <p className="text-muted-foreground text-sm">
-          A glanceable summary of the institution, computed live from current data. Your organization&apos;s data is
-          private — nothing here is visible to any other school on this platform.
-        </p>
-      </div>
+              <span
+                className={`flex size-10 shrink-0 items-center justify-center rounded-xl transition-transform group-hover:scale-105 ${action.tone}`}
+              >
+                <action.icon className="size-5" />
+              </span>
+              <span className="text-sm leading-tight font-medium">{action.label}</span>
+            </Link>
+          ))}
+        </div>
+      </section>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        {QUICK_ACTIONS.map((action) => (
-          <Link
-            key={action.href}
-            href={action.href}
-            className="border-border/60 bg-card hover:border-primary/40 hover:bg-accent flex flex-col items-center gap-2 rounded-xl border p-4 text-center shadow-sm transition-colors"
-          >
-            <span className="bg-primary/10 text-primary flex size-9 items-center justify-center rounded-lg">
-              <action.icon className="size-4" />
-            </span>
-            <span className="text-xs font-medium">{action.label}</span>
-          </Link>
-        ))}
-      </div>
-
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+      <section aria-label="Key figures" className="animate-fade-up grid grid-cols-2 gap-3 [animation-delay:120ms] sm:grid-cols-3 lg:grid-cols-6">
         <StatCard
           label={campuses.length === 1 ? "Institution" : "Institutions"}
           value={campuses.length}
-          icon={<Building2 className="size-4" />}
+          icon={<Building2 className="size-5" />}
+          tone="primary"
+          href="/dashboard/institutions"
           error={!!campusesQuery.error}
           onRetry={() => campusesQuery.mutate()}
         />
         <StatCard
           label="Active students"
           value={operational.data?.activeStudents ?? "—"}
-          icon={<GraduationCap className="size-4" />}
+          icon={<GraduationCap className="size-5" />}
+          tone="blue"
+          href="/dashboard/students"
           error={!!operational.error}
           onRetry={() => operational.mutate()}
         />
         <StatCard
           label="Active staff"
           value={operational.data?.activeStaff ?? "—"}
-          icon={<Users className="size-4" />}
+          icon={<Users className="size-5" />}
+          tone="teal"
+          href="/dashboard/staff"
           error={!!operational.error}
           onRetry={() => operational.mutate()}
         />
         <StatCard
           label="Active enrollments"
           value={operational.data?.activeEnrollments ?? "—"}
-          icon={<GraduationCap className="size-4" />}
+          icon={<BookOpenCheck className="size-5" />}
+          tone="green"
+          href="/dashboard/students#enrollment"
           error={!!operational.error}
           onRetry={() => operational.mutate()}
         />
         <StatCard
           label="Outstanding fees"
           value={operational.data ? NPR.format(operational.data.outstandingAmount) : "—"}
-          icon={<Banknote className="size-4" />}
+          icon={<Banknote className="size-5" />}
+          tone="amber"
+          href="/dashboard/finance"
           error={!!operational.error}
           onRetry={() => operational.mutate()}
         />
         <StatCard
           label="Admissions"
           value={applications.length}
-          icon={<ClipboardList className="size-4" />}
+          icon={<ClipboardList className="size-5" />}
+          tone="pink"
+          href="/dashboard/admissions"
           error={!!applicationsQuery.error}
           onRetry={() => applicationsQuery.mutate()}
         />
-      </div>
+      </section>
 
       {onboardingDataLoaded ? (
         <OnboardingChecklist steps={onboardingSteps} firstWeekSteps={firstWeekSteps} />
       ) : null}
 
-      {/* Whatever just happened anywhere in the system — a book issued
-          in Library, an admission recorded, a payment taken — surfaces
-          here first, ahead of any one module's own chart. Sorted purely
-          by recency (the API already orders by createdAt desc), not by
-          which module it came from. */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Recent activity</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {!activity.data ? (
-            <p className="text-muted-foreground text-sm">Loading…</p>
-          ) : activity.data.length === 0 ? (
-            <p className="text-muted-foreground text-sm">No activity recorded yet.</p>
-          ) : (
-            <ul className="divide-y">
-              {activity.data.map((entry) => (
-                <li key={entry.id} className="flex items-center justify-between gap-3 py-2 text-sm">
-                  <span>
-                    <span className="font-medium">
-                      {entry.user ? `${entry.user.firstName} ${entry.user.lastName}` : "System"}
-                    </span>{" "}
-                    <span className="text-muted-foreground">{activityDescription(entry)}</span>
-                  </span>
-                  <span className="text-muted-foreground shrink-0 text-xs">
-                    {formatRelativeTime(entry.createdAt)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
+      <div className="grid gap-4 lg:grid-cols-3">
+        {/* Whatever just happened anywhere in the system — a book issued
+            in Library, an admission recorded, a payment taken — surfaces
+            here first, ahead of any one module's own chart. Sorted purely
+            by recency (the API already orders by createdAt desc), not by
+            which module it came from. */}
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Activity className="text-primary size-4" />
+              Recent activity
+            </CardTitle>
+            <CardDescription>The latest changes across every module.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {activity.error && !activity.data ? (
+              <RetryLine onRetry={() => activity.mutate()} />
+            ) : !activity.data ? (
+              <SkeletonRows />
+            ) : activity.data.length === 0 ? (
+              <EmptyState icon={Activity} text="No activity recorded yet. Actions you take will show up here." />
+            ) : (
+              <ol className="relative space-y-1">
+                {activity.data.map((entry) => {
+                  const who = entry.user ? `${entry.user.firstName} ${entry.user.lastName}` : "System";
+                  const initials = entry.user
+                    ? `${entry.user.firstName[0] ?? ""}${entry.user.lastName[0] ?? ""}`.toUpperCase()
+                    : "⚙";
+                  return (
+                    <li key={entry.id} className="hover:bg-muted/60 flex items-center gap-3 rounded-lg px-2 py-2 text-sm">
+                      <span className="bg-primary/10 text-primary flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
+                        {initials}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="font-medium">{who}</span>{" "}
+                        <span className="text-muted-foreground">{activityDescription(entry)}</span>
+                      </span>
+                      <span className="text-muted-foreground shrink-0 text-xs">{formatRelativeTime(entry.createdAt)}</span>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+          </CardContent>
+        </Card>
 
-      <div className="grid gap-4 md:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Wallet className="text-primary size-4" />
+              Fee collections
+            </CardTitle>
+            <CardDescription>All invoices to date.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            {financial.error && !financial.data ? (
+              <RetryLine onRetry={() => financial.mutate()} />
+            ) : !financial.data ? (
+              <SkeletonRows rows={3} />
+            ) : (
+              <>
+                <div className="space-y-2">
+                  <div className="flex items-baseline justify-between">
+                    <span className="text-2xl font-semibold tracking-tight">{NPR.format(financial.data.totalCollected)}</span>
+                    <span className="text-muted-foreground text-xs">
+                      of {NPR.format(financial.data.totalInvoiced)}
+                    </span>
+                  </div>
+                  <div
+                    className="bg-muted h-2.5 overflow-hidden rounded-full"
+                    role="progressbar"
+                    aria-valuenow={collectedPct ?? 0}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label="Share of invoiced fees collected"
+                  >
+                    <div
+                      className="bg-chart-3 h-full rounded-full transition-[width] duration-700"
+                      style={{ width: `${collectedPct ?? 0}%` }}
+                    />
+                  </div>
+                  <p className="text-muted-foreground text-xs">
+                    {collectedPct === null ? "Nothing invoiced yet." : `${collectedPct}% collected`}
+                  </p>
+                </div>
+                <dl className="grid grid-cols-2 gap-3 text-sm">
+                  <div className="bg-muted/60 rounded-lg p-3">
+                    <dt className="text-muted-foreground text-xs">Outstanding</dt>
+                    <dd className="text-warning font-semibold">{NPR.format(financial.data.totalOutstanding)}</dd>
+                  </div>
+                  <div className="bg-muted/60 rounded-lg p-3">
+                    <dt className="text-muted-foreground text-xs">Discounts</dt>
+                    <dd className="font-semibold">{NPR.format(financial.data.totalDiscounted)}</dd>
+                  </div>
+                </dl>
+                {financial.data.collectionsByMethod.length === 0 ? (
+                  <p className="text-muted-foreground text-sm">No payments recorded yet.</p>
+                ) : (
+                  <div className="h-44">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={financial.data.collectionsByMethod}
+                          dataKey="amount"
+                          nameKey="method"
+                          cx="50%"
+                          cy="50%"
+                          startAngle={0}
+                          endAngle={360}
+                          innerRadius={42}
+                          outerRadius={68}
+                          paddingAngle={2}
+                          stroke="none"
+                        >
+                          {financial.data.collectionsByMethod.map((_, i) => (
+                            <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />
+                          ))}
+                        </Pie>
+                        <Legend iconType="circle" wrapperStyle={LEGEND_STYLE} />
+                        <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(value) => NPR.format(Number(value))} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+                <Link href="/dashboard/finance" className="text-primary inline-flex items-center gap-1 text-sm font-medium hover:underline">
+                  Open Finance <ArrowRight className="size-3.5" />
+                </Link>
+              </>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <ChartCard
           title="Admissions funnel"
+          description="Applications by status"
           loading={!enrollment.data}
+          error={!!enrollment.error && !enrollment.data}
+          onRetry={() => enrollment.mutate()}
           empty={(enrollment.data?.admissionsFunnel.length ?? 0) === 0}
         >
           <PieChart>
@@ -381,99 +622,53 @@ export default function DashboardPage() {
               startAngle={0}
               endAngle={360}
               innerRadius={55}
-              outerRadius={90}
+              outerRadius={88}
+              paddingAngle={2}
+              stroke="none"
             >
               {(enrollment.data?.admissionsFunnel ?? []).map((_, i) => (
                 <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />
               ))}
             </Pie>
-            <Legend />
-            <Tooltip />
+            <Legend iconType="circle" wrapperStyle={LEGEND_STYLE} />
+            <Tooltip contentStyle={TOOLTIP_STYLE} />
           </PieChart>
         </ChartCard>
 
         <ChartCard
           title="Enrollment trend"
+          description="Enrollments per academic year"
           loading={!enrollment.data}
+          error={!!enrollment.error && !enrollment.data}
+          onRetry={() => enrollment.mutate()}
           empty={(enrollment.data?.enrollmentTrend.length ?? 0) === 0}
         >
           <BarChart data={enrollment.data?.enrollmentTrend ?? []}>
-            <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
-            <XAxis dataKey="academicYear" tick={{ fontSize: 12 }} />
-            <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
-            <Tooltip />
-            <Bar dataKey="count" fill="var(--chart-1)" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+            <CartesianGrid vertical={false} strokeDasharray="3 3" className="stroke-border" />
+            <XAxis dataKey="academicYear" tick={AXIS_TICK} axisLine={false} tickLine={false} />
+            <YAxis allowDecimals={false} tick={AXIS_TICK} axisLine={false} tickLine={false} width={32} />
+            <Tooltip contentStyle={TOOLTIP_STYLE} cursor={{ fill: "var(--muted)" }} />
+            <Bar dataKey="count" name="Enrollments" fill="var(--chart-1)" radius={[6, 6, 0, 0]} maxBarSize={48} isAnimationActive={false} />
           </BarChart>
         </ChartCard>
 
         <ChartCard
           title="Enrollment by program"
+          description="Active enrollments per program"
+          className="md:col-span-2 xl:col-span-1"
           loading={!academic.data}
+          error={!!academic.error && !academic.data}
+          onRetry={() => academic.mutate()}
           empty={(academic.data?.enrollmentByProgram.length ?? 0) === 0}
         >
           <BarChart data={academic.data?.enrollmentByProgram ?? []} layout="vertical">
-            <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
-            <XAxis type="number" allowDecimals={false} tick={{ fontSize: 12 }} />
-            <YAxis dataKey="name" type="category" width={140} tick={{ fontSize: 12 }} />
-            <Tooltip />
-            <Bar dataKey="count" fill="var(--chart-2)" radius={[0, 4, 4, 0]} isAnimationActive={false} />
+            <CartesianGrid horizontal={false} strokeDasharray="3 3" className="stroke-border" />
+            <XAxis type="number" allowDecimals={false} tick={AXIS_TICK} axisLine={false} tickLine={false} />
+            <YAxis dataKey="name" type="category" width={120} tick={AXIS_TICK} axisLine={false} tickLine={false} />
+            <Tooltip contentStyle={TOOLTIP_STYLE} cursor={{ fill: "var(--muted)" }} />
+            <Bar dataKey="count" name="Enrollments" fill="var(--chart-2)" radius={[0, 6, 6, 0]} maxBarSize={28} isAnimationActive={false} />
           </BarChart>
         </ChartCard>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Fee collections</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {!financial.data ? (
-              <p className="text-muted-foreground text-sm">Loading…</p>
-            ) : (
-              <>
-                <div className="grid grid-cols-3 gap-3 text-sm">
-                  <div>
-                    <p className="text-muted-foreground text-xs">Invoiced</p>
-                    <p className="font-semibold">{NPR.format(financial.data.totalInvoiced)}</p>
-                  </div>
-                  <div>
-                    <p className="text-muted-foreground text-xs">Collected</p>
-                    <p className="font-semibold">{NPR.format(financial.data.totalCollected)}</p>
-                  </div>
-                  <div>
-                    <p className="text-muted-foreground text-xs">Outstanding</p>
-                    <p className="font-semibold">{NPR.format(financial.data.totalOutstanding)}</p>
-                  </div>
-                </div>
-                {financial.data.collectionsByMethod.length === 0 ? (
-                  <p className="text-muted-foreground text-sm">No payments recorded yet.</p>
-                ) : (
-                  <div className="h-48">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <PieChart>
-                        <Pie
-                          data={financial.data.collectionsByMethod}
-                          dataKey="amount"
-                          nameKey="method"
-                          cx="50%"
-                          cy="50%"
-                          startAngle={0}
-                          endAngle={360}
-                          innerRadius={40}
-                          outerRadius={70}
-                        >
-                          {financial.data.collectionsByMethod.map((_, i) => (
-                            <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />
-                          ))}
-                        </Pie>
-                        <Legend />
-                        <Tooltip formatter={(value) => NPR.format(Number(value))} />
-                      </PieChart>
-                    </ResponsiveContainer>
-                  </div>
-                )}
-              </>
-            )}
-          </CardContent>
-        </Card>
       </div>
     </div>
   );
