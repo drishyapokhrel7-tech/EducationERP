@@ -180,15 +180,7 @@ export default function InventoryPage() {
                 onChange={(e) => setCategoryForm((f) => ({ ...f, name: e.target.value }))}
               />
             </div>
-            <div className="space-y-1">
-              <Label className="text-xs">Code</Label>
-              <Input
-                className="w-28"
-                value={categoryForm.code}
-                onChange={(e) => setCategoryForm((f) => ({ ...f, code: e.target.value }))}
-              />
-            </div>
-            <Button type="submit" size="sm" disabled={!categoryForm.name || !categoryForm.code}>
+            <Button type="submit" size="sm" disabled={!categoryForm.name}>
               Add category
             </Button>
           </form>

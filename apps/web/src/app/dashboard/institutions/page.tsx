@@ -246,16 +246,6 @@ export default function InstitutionsPage() {
                 onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
               />
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="campus-code">Code</Label>
-              <Input
-                id="campus-code"
-                required
-                className="w-24"
-                value={form.code}
-                onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))}
-              />
-            </div>
             <Button type="submit" disabled={creating}>
               {creating ? "Adding…" : `Add ${campusTypeLabel}`}
             </Button>

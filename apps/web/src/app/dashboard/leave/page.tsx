@@ -204,10 +204,6 @@ export default function LeavePage() {
               <Input value={typeForm.name} onChange={(e) => setTypeForm((f) => ({ ...f, name: e.target.value }))} />
             </div>
             <div className="space-y-1">
-              <Label className="text-xs">Code</Label>
-              <Input className="w-28" value={typeForm.code} onChange={(e) => setTypeForm((f) => ({ ...f, code: e.target.value }))} />
-            </div>
-            <div className="space-y-1">
               <Label className="text-xs">Default days/year</Label>
               <Input
                 type="number"
@@ -232,7 +228,7 @@ export default function LeavePage() {
               />
               Carry forward
             </label>
-            <Button type="submit" size="sm" disabled={!typeForm.name || !typeForm.code || !typeForm.defaultDaysPerYear}>
+            <Button type="submit" size="sm" disabled={!typeForm.name || !typeForm.defaultDaysPerYear}>
               Add leave type
             </Button>
           </form>

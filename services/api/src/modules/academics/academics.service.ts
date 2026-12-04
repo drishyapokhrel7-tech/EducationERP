@@ -7,6 +7,7 @@ import { CreateCurriculumDto } from "./dto/create-curriculum.dto";
 import { UpdateCurriculumDto } from "./dto/update-curriculum.dto";
 import { AttachCurriculumSubjectDto } from "./dto/attach-curriculum-subject.dto";
 import { assertNoDependents } from "../../common/assert-no-dependents";
+import { codeOrNext } from "../../common/next-code";
 
 /** Same load-bearing parent-guard pattern as every prior slice's service. */
 @Injectable()
@@ -20,8 +21,8 @@ export class AcademicsService {
   }
 
   createSubject(organizationId: string, dto: CreateSubjectDto) {
-    return this.prisma.withTenant(organizationId, (tx) =>
-      tx.subject.create({ data: { organizationId, name: dto.name, code: dto.code } }),
+    return this.prisma.withTenant(organizationId, async (tx) =>
+      tx.subject.create({ data: { organizationId, name: dto.name, code: await codeOrNext(dto.code, tx.subject, { organizationId }, "SUB") } }),
     );
   }
 
@@ -69,7 +70,7 @@ export class AcademicsService {
         throw new NotFoundException("Program not found");
       }
       return tx.curriculum.create({
-        data: { organizationId, programId: dto.programId, name: dto.name, code: dto.code },
+        data: { organizationId, programId: dto.programId, name: dto.name, code: await codeOrNext(dto.code, tx.curriculum, { programId: dto.programId }, "CUR") },
       });
     });
   }

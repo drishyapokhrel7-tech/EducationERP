@@ -18,6 +18,7 @@ import { assertUnderEditionLimit, editionLimit, effectiveEdition } from "../orga
 import { paginate } from "../../common/pagination";
 import { assertNoDependents } from "../../common/assert-no-dependents";
 import { buildWorkbook, parseWorkbookRows, type ColumnSpec } from "../../common/excel-sync";
+import { codeOrNext } from "../../common/next-code";
 
 // Seeded once per organization — at registration for a new org
 // (AuthService.registerOrganization, same transaction as the org
@@ -123,8 +124,10 @@ export class StaffService {
   }
 
   createStaffType(organizationId: string, dto: CreateStaffTypeDto) {
-    return this.prisma.withTenant(organizationId, (tx) =>
-      tx.staffType.create({ data: { organizationId, name: dto.name, code: dto.code } }),
+    return this.prisma.withTenant(organizationId, async (tx) =>
+      tx.staffType.create({
+        data: { organizationId, name: dto.name, code: await codeOrNext(dto.code, tx.staffType, { organizationId }, "STF") },
+      }),
     );
   }
 
@@ -160,7 +163,7 @@ export class StaffService {
     return this.prisma.withTenant(organizationId, async (tx) => {
       if (dto.staffTypeId) await this.loadStaffType(tx, organizationId, dto.staffTypeId);
       return tx.designation.create({
-        data: { organizationId, name: dto.name, code: dto.code, staffTypeId: dto.staffTypeId },
+        data: { organizationId, name: dto.name, code: await codeOrNext(dto.code, tx.designation, { organizationId }, "DSG"), staffTypeId: dto.staffTypeId },
       });
     });
   }

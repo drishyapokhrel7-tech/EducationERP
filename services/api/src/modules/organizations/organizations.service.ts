@@ -8,6 +8,7 @@ import { editionStatus } from "./edition-limits";
 import { seedCollegeStructure } from "../org-structure/college-structure-defaults";
 import { DEFAULT_COLLEGE_STAFF_TYPES, DEFAULT_COLLEGE_DESIGNATIONS } from "../staff/staff.service";
 import { assertNoDependents } from "../../common/assert-no-dependents";
+import { codeOrNext } from "../../common/next-code";
 
 @Injectable()
 export class OrganizationsService {
@@ -46,7 +47,7 @@ export class OrganizationsService {
   createCampus(organizationId: string, dto: CreateCampusDto) {
     return this.prisma.withTenant(organizationId, async (tx) => {
       const campus = await tx.campus.create({
-        data: { organizationId, name: dto.name, code: dto.code, type: dto.type ?? "GENERIC" },
+        data: { organizationId, name: dto.name, code: await codeOrNext(dto.code, tx.campus, { organizationId }, "CMP"), type: dto.type ?? "GENERIC" },
       });
       if (campus.type === "COLLEGE") {
         await this.seedCollegeDefaults(tx, organizationId, campus.id);

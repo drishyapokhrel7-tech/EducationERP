@@ -1,3 +1,4 @@
+import { BlankAsUndefined } from "../../../common/dto/blank-as-undefined";
 import { IsOptional, IsString, MinLength } from "class-validator";
 
 export class CreateDesignationDto {
@@ -5,9 +6,12 @@ export class CreateDesignationDto {
   @MinLength(2)
   name!: string;
 
+  // Optional: left blank, the system numbers it (common/next-code.ts).
+  @IsOptional()
+  @BlankAsUndefined()
   @IsString()
   @MinLength(1)
-  code!: string;
+  code?: string;
 
   // Optional — see the schema comment on Designation.staffTypeId. When
   // set, the employee form's Designation dropdown only offers this

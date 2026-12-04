@@ -250,15 +250,6 @@ export default function OrgStructurePage() {
               onChange={(e) => setFacultyForm((f) => ({ ...f, name: e.target.value }))}
             />
           </div>
-          <div className="space-y-2">
-            <Label>Code</Label>
-            <Input
-              required
-              className="w-24"
-              value={facultyForm.code}
-              onChange={(e) => setFacultyForm((f) => ({ ...f, code: e.target.value }))}
-            />
-          </div>
           <div className="flex flex-col items-start gap-1">
             <Button type="submit" disabled={!facultyForm.campusId}>
               Add
@@ -395,15 +386,6 @@ export default function OrgStructurePage() {
               required
               value={departmentForm.name}
               onChange={(e) => setDepartmentForm((f) => ({ ...f, name: e.target.value }))}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label>Code</Label>
-            <Input
-              required
-              className="w-24"
-              value={departmentForm.code}
-              onChange={(e) => setDepartmentForm((f) => ({ ...f, code: e.target.value }))}
             />
           </div>
           <div className="flex flex-col items-start gap-1">
@@ -623,15 +605,6 @@ export default function OrgStructurePage() {
               required
               value={programForm.name}
               onChange={(e) => setProgramForm((f) => ({ ...f, name: e.target.value }))}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label>Code</Label>
-            <Input
-              required
-              className="w-24"
-              value={programForm.code}
-              onChange={(e) => setProgramForm((f) => ({ ...f, code: e.target.value }))}
             />
           </div>
           <div className="space-y-2">
@@ -992,15 +965,6 @@ export default function OrgStructurePage() {
             />
           </div>
           <div className="space-y-2">
-            <Label>Code</Label>
-            <Input
-              required
-              className="w-20"
-              value={semesterForm.code}
-              onChange={(e) => setSemesterForm((f) => ({ ...f, code: e.target.value }))}
-            />
-          </div>
-          <div className="space-y-2">
             <Label>Sequence</Label>
             <Input
               required
@@ -1163,15 +1127,6 @@ export default function OrgStructurePage() {
               placeholder="Mid Term Exam"
               value={termExamForm.name}
               onChange={(e) => setTermExamForm((f) => ({ ...f, name: e.target.value }))}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label>Code</Label>
-            <Input
-              required
-              className="w-20"
-              value={termExamForm.code}
-              onChange={(e) => setTermExamForm((f) => ({ ...f, code: e.target.value }))}
             />
           </div>
           <div className="space-y-2">
@@ -1375,15 +1330,6 @@ export default function OrgStructurePage() {
               required
               value={sectionForm.name}
               onChange={(e) => setSectionForm((f) => ({ ...f, name: e.target.value }))}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label>Code</Label>
-            <Input
-              required
-              className="w-20"
-              value={sectionForm.code}
-              onChange={(e) => setSectionForm((f) => ({ ...f, code: e.target.value }))}
             />
           </div>
           <div className="space-y-2">

@@ -8,6 +8,7 @@ import { UpdateGradingSchemeDto } from "./dto/update-grading-scheme.dto";
 import { CreateQuestionBankDto } from "./dto/create-question-bank.dto";
 import { CreateQuestionDto } from "./dto/create-question.dto";
 import { assertNoDependents } from "../../common/assert-no-dependents";
+import { codeOrNext } from "../../common/next-code";
 
 /** Same FK-vs-RLS parent-guard pattern as every prior slice's service. */
 @Injectable()
@@ -22,12 +23,13 @@ export class ExamSetupService {
 
   async createExamType(organizationId: string, dto: CreateExamTypeDto) {
     return this.prisma.withTenant(organizationId, async (tx) => {
+      const code = await codeOrNext(dto.code, tx.examType, { organizationId }, "EXT");
       const existing = await tx.examType.findUnique({
-        where: { organizationId_code: { organizationId, code: dto.code } },
+        where: { organizationId_code: { organizationId, code } },
       });
       if (existing) throw new ConflictException("An exam type with this code already exists");
 
-      return tx.examType.create({ data: { organizationId, name: dto.name, code: dto.code } });
+      return tx.examType.create({ data: { organizationId, name: dto.name, code } });
     });
   }
 
@@ -67,8 +69,9 @@ export class ExamSetupService {
 
   async createGradingScheme(organizationId: string, dto: CreateGradingSchemeDto) {
     return this.prisma.withTenant(organizationId, async (tx) => {
+      const code = await codeOrNext(dto.code, tx.gradingScheme, { organizationId }, "GRD");
       const existing = await tx.gradingScheme.findUnique({
-        where: { organizationId_code: { organizationId, code: dto.code } },
+        where: { organizationId_code: { organizationId, code } },
       });
       if (existing) throw new ConflictException("A grading scheme with this code already exists");
 
@@ -87,7 +90,7 @@ export class ExamSetupService {
         data: {
           organizationId,
           name: dto.name,
-          code: dto.code,
+          code,
           description: dto.description,
           // The DTO's optional band fields (gpa/remarks) are structurally
           // fine as JSON (an absent key, not a literal `undefined` value)

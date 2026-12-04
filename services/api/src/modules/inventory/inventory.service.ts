@@ -14,6 +14,7 @@ import { CreateAssetDto } from "./dto/create-asset.dto";
 import { UpdateAssetDto } from "./dto/update-asset.dto";
 import { AssignAssetDto } from "./dto/assign-asset.dto";
 import { assertNoDependents } from "../../common/assert-no-dependents";
+import { codeOrNext } from "../../common/next-code";
 
 /**
  * InventoryItem.currentStock is never a stored column — it's the
@@ -29,8 +30,10 @@ export class InventoryService {
   // ── Categories ────────────────────────────────────────────────────
 
   createCategory(organizationId: string, dto: CreateCategoryDto) {
-    return this.prisma.withTenant(organizationId, (tx) =>
-      tx.inventoryCategory.create({ data: { organizationId, name: dto.name, code: dto.code } }),
+    return this.prisma.withTenant(organizationId, async (tx) =>
+      tx.inventoryCategory.create({
+        data: { organizationId, name: dto.name, code: await codeOrNext(dto.code, tx.inventoryCategory, { organizationId }, "INV") },
+      }),
     );
   }
 

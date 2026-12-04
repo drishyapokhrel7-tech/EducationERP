@@ -16,6 +16,7 @@ import { UpdateMaintenanceRequestDto } from "./dto/update-maintenance-request.dt
 import { CreateLookupDto } from "./dto/create-lookup.dto";
 import { UpdateLookupDto } from "./dto/update-lookup.dto";
 import { HostelLookupKind } from "@prisma/client";
+import { codeOrNext } from "../../common/next-code";
 
 const ALLOCATION_INCLUDE = {
   studentEnrollment: { include: { student: true } },
@@ -37,8 +38,10 @@ export class HostelService {
   // ── Hostels ───────────────────────────────────────────────────────
 
   createHostel(organizationId: string, dto: CreateHostelDto) {
-    return this.prisma.withTenant(organizationId, (tx) =>
-      tx.hostel.create({ data: { organizationId, name: dto.name, code: dto.code, address: dto.address } }),
+    return this.prisma.withTenant(organizationId, async (tx) =>
+      tx.hostel.create({
+        data: { organizationId, name: dto.name, code: await codeOrNext(dto.code, tx.hostel, { organizationId }, "HST"), address: dto.address },
+      }),
     );
   }
 
@@ -58,7 +61,7 @@ export class HostelService {
     return this.prisma.withTenant(organizationId, async (tx) => {
       await this.loadHostel(tx, organizationId, dto.hostelId);
       return tx.hostelBuilding.create({
-        data: { organizationId, hostelId: dto.hostelId, name: dto.name, code: dto.code },
+        data: { organizationId, hostelId: dto.hostelId, name: dto.name, code: await codeOrNext(dto.code, tx.hostelBuilding, { hostelId: dto.hostelId }, "BLD") },
       });
     });
   }

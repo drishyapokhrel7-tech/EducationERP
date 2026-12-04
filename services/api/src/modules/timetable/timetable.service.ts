@@ -13,6 +13,7 @@ import { CreateSubstituteAssignmentDto } from "./dto/create-substitute-assignmen
 import { ListSubstituteAssignmentsQueryDto } from "./dto/list-substitute-assignments.dto";
 import { assertNoDependents } from "../../common/assert-no-dependents";
 import { paginate } from "../../common/pagination";
+import { codeOrNext } from "../../common/next-code";
 
 /**
  * Same FK-vs-RLS parent-guard pattern as every prior slice's service.
@@ -42,7 +43,7 @@ export class TimetableService {
           organizationId,
           campusId: dto.campusId,
           name: dto.name,
-          code: dto.code,
+          code: await codeOrNext(dto.code, tx.room, { campusId: dto.campusId }, "RM"),
           capacity: dto.capacity,
           roomType: dto.roomType,
         },
@@ -93,12 +94,12 @@ export class TimetableService {
   }
 
   createPeriod(organizationId: string, dto: CreatePeriodDto) {
-    return this.prisma.withTenant(organizationId, (tx) =>
+    return this.prisma.withTenant(organizationId, async (tx) =>
       tx.period.create({
         data: {
           organizationId,
           name: dto.name,
-          code: dto.code,
+          code: await codeOrNext(dto.code, tx.period, { organizationId }, "PRD"),
           sequence: dto.sequence,
           startTime: dto.startTime,
           endTime: dto.endTime,

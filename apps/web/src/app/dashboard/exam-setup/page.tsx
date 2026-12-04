@@ -160,16 +160,7 @@ export default function ExamSetupPage() {
               onChange={(e) => setExamTypeForm((f) => ({ ...f, name: e.target.value }))}
             />
           </div>
-          <div className="space-y-2">
-            <Label>Code</Label>
-            <Input
-              required
-              className="w-32"
-              value={examTypeForm.code}
-              onChange={(e) => setExamTypeForm((f) => ({ ...f, code: e.target.value }))}
-            />
-          </div>
-          <Button type="submit" disabled={!examTypeForm.name || !examTypeForm.code}>
+          <Button type="submit" disabled={!examTypeForm.name}>
             Add
           </Button>
         </form>
@@ -386,15 +377,6 @@ export default function ExamSetupPage() {
               />
             </div>
             <div className="space-y-2">
-              <Label>Code</Label>
-              <Input
-                required
-                className="w-32"
-                value={schemeForm.code}
-                onChange={(e) => setSchemeForm((f) => ({ ...f, code: e.target.value }))}
-              />
-            </div>
-            <div className="space-y-2">
               <Label>Description (optional)</Label>
               <Input
                 className="w-56"
@@ -478,7 +460,7 @@ export default function ExamSetupPage() {
 
           <Button
             type="submit"
-            disabled={!schemeForm.name || !schemeForm.code || bands.some((b) => !b.grade)}
+            disabled={!schemeForm.name || bands.some((b) => !b.grade)}
           >
             Save grading scheme
           </Button>

@@ -16,6 +16,7 @@ import { CreateTermExamDto } from "./dto/create-term-exam.dto";
 import { UpdateTermExamDto } from "./dto/update-term-exam.dto";
 import { CreateSectionDto } from "./dto/create-section.dto";
 import { UpdateSectionDto } from "./dto/update-section.dto";
+import { codeOrNext } from "../../common/next-code";
 
 /**
  * Every create* method here validates its parent reference (campusId,
@@ -45,7 +46,7 @@ export class OrgStructureService {
         throw new NotFoundException("Campus not found");
       }
       return tx.faculty.create({
-        data: { organizationId, campusId: dto.campusId, name: dto.name, code: dto.code },
+        data: { organizationId, campusId: dto.campusId, name: dto.name, code: await codeOrNext(dto.code, tx.faculty, { campusId: dto.campusId }, "FAC") },
       });
     });
   }
@@ -85,7 +86,7 @@ export class OrgStructureService {
         throw new NotFoundException("Faculty not found");
       }
       return tx.department.create({
-        data: { organizationId, facultyId: dto.facultyId, name: dto.name, code: dto.code },
+        data: { organizationId, facultyId: dto.facultyId, name: dto.name, code: await codeOrNext(dto.code, tx.department, { facultyId: dto.facultyId }, "DEP") },
       });
     });
   }
@@ -138,7 +139,7 @@ export class OrgStructureService {
           organizationId,
           departmentId: dto.departmentId,
           name: dto.name,
-          code: dto.code,
+          code: await codeOrNext(dto.code, tx.program, { departmentId: dto.departmentId }, "PRG"),
           level: dto.level,
           durationSemesters: dto.durationSemesters,
           creditHours: dto.creditHours,
@@ -248,7 +249,7 @@ export class OrgStructureService {
           organizationId,
           academicYearId: dto.academicYearId,
           name: dto.name,
-          code: dto.code,
+          code: await codeOrNext(dto.code, tx.semester, { academicYearId: dto.academicYearId }, "SEM"),
           sequence: dto.sequence,
           startDate: new Date(dto.startDate),
           endDate: new Date(dto.endDate),
@@ -317,7 +318,7 @@ export class OrgStructureService {
           organizationId,
           semesterId: dto.semesterId,
           name: dto.name,
-          code: dto.code,
+          code: await codeOrNext(dto.code, tx.termExam, { semesterId: dto.semesterId }, "TRM"),
           sequence: dto.sequence,
         },
       });
@@ -377,7 +378,7 @@ export class OrgStructureService {
           programId: dto.programId,
           semesterId: dto.semesterId,
           name: dto.name,
-          code: dto.code,
+          code: await codeOrNext(dto.code, tx.section, { semesterId: dto.semesterId, programId: dto.programId }, "SEC"),
           capacity: dto.capacity,
         },
       });

@@ -10,6 +10,7 @@ import { UpdateRouteDto } from "./dto/update-route.dto";
 import { AddStopDto } from "./dto/add-stop.dto";
 import { AssignStudentTransportDto } from "./dto/assign-student-transport.dto";
 import { assertNoDependents } from "../../common/assert-no-dependents";
+import { codeOrNext } from "../../common/next-code";
 
 @Injectable()
 export class TransportService {
@@ -165,7 +166,7 @@ export class TransportService {
       if (dto.driverId) await this.assertIsDriver(tx, organizationId, dto.driverId);
 
       return tx.route.create({
-        data: { organizationId, name: dto.name, code: dto.code, vehicleId: dto.vehicleId, driverId: dto.driverId },
+        data: { organizationId, name: dto.name, code: await codeOrNext(dto.code, tx.route, { organizationId }, "RT"), vehicleId: dto.vehicleId, driverId: dto.driverId },
         include: { vehicle: true, driver: true, stops: true },
       });
     });

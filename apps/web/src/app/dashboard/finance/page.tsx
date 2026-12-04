@@ -258,15 +258,7 @@ export default function FinancePage() {
             <Label className="text-xs">Name</Label>
             <Input value={categoryForm.name} onChange={(e) => setCategoryForm((f) => ({ ...f, name: e.target.value }))} />
           </div>
-          <div className="space-y-2">
-            <Label className="text-xs">Code</Label>
-            <Input
-              className="w-28"
-              value={categoryForm.code}
-              onChange={(e) => setCategoryForm((f) => ({ ...f, code: e.target.value }))}
-            />
-          </div>
-          <Button type="submit" size="sm" disabled={!categoryForm.name || !categoryForm.code}>
+          <Button type="submit" size="sm" disabled={!categoryForm.name}>
             Add category
           </Button>
         </form>

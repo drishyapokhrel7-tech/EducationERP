@@ -301,10 +301,6 @@ export default function HostelPage() {
               <Input className="w-40" value={hostelForm.name} onChange={(e) => setHostelForm((f) => ({ ...f, name: e.target.value }))} />
             </div>
             <div className="space-y-1">
-              <Label className="text-xs">Code</Label>
-              <Input className="w-28" value={hostelForm.code} onChange={(e) => setHostelForm((f) => ({ ...f, code: e.target.value }))} />
-            </div>
-            <div className="space-y-1">
               <Label className="text-xs">Address (optional)</Label>
               <Input
                 className="w-48"
@@ -312,7 +308,7 @@ export default function HostelPage() {
                 onChange={(e) => setHostelForm((f) => ({ ...f, address: e.target.value }))}
               />
             </div>
-            <Button type="submit" size="sm" disabled={!hostelForm.name || !hostelForm.code}>
+            <Button type="submit" size="sm" disabled={!hostelForm.name}>
               Add hostel
             </Button>
           </form>
@@ -372,15 +368,7 @@ export default function HostelPage() {
                     onChange={(e) => setBuildingForm((f) => ({ ...f, name: e.target.value }))}
                   />
                 </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">Code</Label>
-                  <Input
-                    className="w-28"
-                    value={buildingForm.code}
-                    onChange={(e) => setBuildingForm((f) => ({ ...f, code: e.target.value }))}
-                  />
-                </div>
-                <Button type="submit" size="sm" disabled={!buildingForm.name || !buildingForm.code}>
+                <Button type="submit" size="sm" disabled={!buildingForm.name}>
                   Add building
                 </Button>
               </form>

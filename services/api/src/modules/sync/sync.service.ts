@@ -5,7 +5,7 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from "@nestjs/common";
-import type { PrismaClient } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
 import * as crypto from "node:crypto";
 import { PrismaService } from "../../prisma/prisma.service";
 import { loadCatalog, quoteIdent, visibleToOrg, type SyncTable } from "./sync-catalog";
@@ -311,8 +311,8 @@ export class SyncService {
           tableName: table.name,
           rowId: change.id,
           kept: deviceWins ? "device" : "cloud",
-          keptRow: ((deviceWins ? change.row : current?.row) ?? undefined) as object | undefined,
-          discardedRow: ((deviceWins ? current?.row : change.row) ?? undefined) as object | undefined,
+          keptRow: ((deviceWins ? change.row : current?.row) ?? undefined) as Prisma.InputJsonValue | undefined,
+          discardedRow: ((deviceWins ? current?.row : change.row) ?? undefined) as Prisma.InputJsonValue | undefined,
         },
       });
       if (!deviceWins) {
@@ -356,7 +356,7 @@ export class SyncService {
     else if (mode.kind === "parent") {
       const parent = await tx.$queryRawUnsafe<unknown[]>(
         `SELECT 1 FROM ${quoteIdent(mode.parent)} WHERE id::text = $1 AND "organizationId" = $2`,
-        String(row[mode.column] ?? ""),
+        typeof row[mode.column] === "string" ? row[mode.column] : "",
         device.organizationId,
       );
       ok = parent.length > 0;

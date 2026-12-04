@@ -295,15 +295,6 @@ export default function StaffPage() {
               onChange={(e) => setStaffTypeForm((f) => ({ ...f, name: e.target.value }))}
             />
           </div>
-          <div className="space-y-2">
-            <Label>Code</Label>
-            <Input
-              required
-              className="w-24"
-              value={staffTypeForm.code}
-              onChange={(e) => setStaffTypeForm((f) => ({ ...f, code: e.target.value }))}
-            />
-          </div>
           <Button type="submit">Add</Button>
         </form>
       </EntityCard>
@@ -425,15 +416,6 @@ export default function StaffPage() {
               placeholder="Senior Teacher"
               value={designationForm.name}
               onChange={(e) => setDesignationForm((f) => ({ ...f, name: e.target.value }))}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label>Code</Label>
-            <Input
-              required
-              className="w-24"
-              value={designationForm.code}
-              onChange={(e) => setDesignationForm((f) => ({ ...f, code: e.target.value }))}
             />
           </div>
           <div className="space-y-2">

@@ -262,15 +262,6 @@ export default function TimetablePage() {
             />
           </div>
           <div className="space-y-2">
-            <Label>Code</Label>
-            <Input
-              required
-              className="w-24"
-              value={roomForm.code}
-              onChange={(e) => setRoomForm((f) => ({ ...f, code: e.target.value }))}
-            />
-          </div>
-          <div className="space-y-2">
             <Label>Capacity (optional)</Label>
             <Input
               type="number"
@@ -440,15 +431,6 @@ export default function TimetablePage() {
               className="w-28"
               value={periodForm.name}
               onChange={(e) => setPeriodForm((f) => ({ ...f, name: e.target.value }))}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label>Code</Label>
-            <Input
-              required
-              className="w-20"
-              value={periodForm.code}
-              onChange={(e) => setPeriodForm((f) => ({ ...f, code: e.target.value }))}
             />
           </div>
           <div className="space-y-2">

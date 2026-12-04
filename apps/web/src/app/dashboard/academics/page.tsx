@@ -134,15 +134,6 @@ export default function AcademicsPage() {
               onChange={(e) => setSubjectForm((f) => ({ ...f, name: e.target.value }))}
             />
           </div>
-          <div className="space-y-2">
-            <Label>Code</Label>
-            <Input
-              required
-              className="w-24"
-              value={subjectForm.code}
-              onChange={(e) => setSubjectForm((f) => ({ ...f, code: e.target.value }))}
-            />
-          </div>
           <Button type="submit">Add</Button>
         </form>
       </EntityCard>
@@ -276,15 +267,6 @@ export default function AcademicsPage() {
               placeholder="Option 1"
               value={curriculumForm.name}
               onChange={(e) => setCurriculumForm((f) => ({ ...f, name: e.target.value }))}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label>Code</Label>
-            <Input
-              required
-              className="w-24"
-              value={curriculumForm.code}
-              onChange={(e) => setCurriculumForm((f) => ({ ...f, code: e.target.value }))}
             />
           </div>
           <Button type="submit" disabled={!curriculumForm.programId}>

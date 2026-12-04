@@ -1,10 +1,14 @@
+import { BlankAsUndefined } from "../../../common/dto/blank-as-undefined";
 import { IsEnum, IsOptional, IsString, MinLength } from "class-validator";
 import { AccountType } from "@prisma/client";
 
 export class CreateAccountDto {
+  // Optional: left blank, the system numbers it (common/next-code.ts).
+  @IsOptional()
+  @BlankAsUndefined()
   @IsString()
   @MinLength(1)
-  code!: string;
+  code?: string;
 
   @IsString()
   @MinLength(2)

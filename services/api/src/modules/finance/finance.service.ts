@@ -27,6 +27,7 @@ import { CreateFineRuleDto } from "./dto/create-fine-rule.dto";
 import { UpdateFineRuleDto } from "./dto/update-fine-rule.dto";
 import { paginate } from "../../common/pagination";
 import { assertNoDependents } from "../../common/assert-no-dependents";
+import { codeOrNext } from "../../common/next-code";
 
 function toNumber(value: Prisma.Decimal | number): number {
   return typeof value === "number" ? value : value.toNumber();
@@ -66,8 +67,10 @@ export class FinanceService {
   // ── Fee categories ──────────────────────────────────────────────────
 
   createFeeCategory(organizationId: string, dto: CreateFeeCategoryDto) {
-    return this.prisma.withTenant(organizationId, (tx) =>
-      tx.feeCategory.create({ data: { organizationId, ...dto } }),
+    return this.prisma.withTenant(organizationId, async (tx) =>
+      tx.feeCategory.create({
+        data: { organizationId, ...dto, code: await codeOrNext(dto.code, tx.feeCategory, { organizationId }, "FEE") },
+      }),
     );
   }
 

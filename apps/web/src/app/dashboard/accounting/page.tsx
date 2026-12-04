@@ -221,14 +221,6 @@ export default function AccountingPage() {
           }}
         >
           <div className="space-y-2">
-            <Label className="text-xs">Code</Label>
-            <Input
-              className="w-24"
-              value={accountForm.code}
-              onChange={(e) => setAccountForm((f) => ({ ...f, code: e.target.value }))}
-            />
-          </div>
-          <div className="space-y-2">
             <Label className="text-xs">Name</Label>
             <Input value={accountForm.name} onChange={(e) => setAccountForm((f) => ({ ...f, name: e.target.value }))} />
           </div>
@@ -242,7 +234,7 @@ export default function AccountingPage() {
               options={ACCOUNT_TYPES}
             />
           </div>
-          <Button type="submit" size="sm" disabled={!accountForm.code || !accountForm.name}>
+          <Button type="submit" size="sm" disabled={!accountForm.name}>
             Add account
           </Button>
         </form>

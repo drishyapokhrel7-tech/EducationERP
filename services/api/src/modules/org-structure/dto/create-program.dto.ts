@@ -1,3 +1,4 @@
+import { BlankAsUndefined } from "../../../common/dto/blank-as-undefined";
 import { IsInt, IsOptional, IsPositive, IsString, MinLength } from "class-validator";
 
 export class CreateProgramDto {
@@ -8,9 +9,12 @@ export class CreateProgramDto {
   @MinLength(2)
   name!: string;
 
+  // Optional: left blank, the system numbers it (common/next-code.ts).
+  @IsOptional()
+  @BlankAsUndefined()
   @IsString()
   @MinLength(1)
-  code!: string;
+  code?: string;
 
   @IsOptional()
   @IsString()

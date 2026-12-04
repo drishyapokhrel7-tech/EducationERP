@@ -14,6 +14,7 @@ import { IssueBookDto } from "./dto/issue-book.dto";
 import { CreateFineDto } from "./dto/create-fine.dto";
 import { CreateReservationDto } from "./dto/create-reservation.dto";
 import { UpdateLibrarySettingsDto } from "./dto/update-library-settings.dto";
+import { codeOrNext } from "../../common/next-code";
 
 const DEFAULT_SETTINGS = { loanPeriodDays: 14, finePerDayRate: 5, maxActiveLoans: 3 };
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -44,8 +45,10 @@ export class LibraryService {
   // ── Categories ────────────────────────────────────────────────────
 
   createCategory(organizationId: string, dto: CreateBookCategoryDto) {
-    return this.prisma.withTenant(organizationId, (tx) =>
-      tx.bookCategory.create({ data: { organizationId, name: dto.name, code: dto.code } }),
+    return this.prisma.withTenant(organizationId, async (tx) =>
+      tx.bookCategory.create({
+        data: { organizationId, name: dto.name, code: await codeOrNext(dto.code, tx.bookCategory, { organizationId }, "BK") },
+      }),
     );
   }
 

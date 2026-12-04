@@ -6,6 +6,7 @@ import { ExportTable } from "../analytics/export-helpers";
 import { CreateAccountDto } from "./dto/create-account.dto";
 import { UpdateAccountDto } from "./dto/update-account.dto";
 import { CreateJournalEntryDto } from "./dto/create-journal-entry.dto";
+import { codeOrNext } from "../../common/next-code";
 
 function toNumber(value: Prisma.Decimal | number | null | undefined): number {
   if (value == null) return 0;
@@ -130,7 +131,7 @@ export class AccountingService {
         return await tx.account.create({
           data: {
             organizationId,
-            code: dto.code,
+            code: await codeOrNext(dto.code, tx.account, { organizationId }, "ACC"),
             name: dto.name,
             type: dto.type,
             parentId: dto.parentId,

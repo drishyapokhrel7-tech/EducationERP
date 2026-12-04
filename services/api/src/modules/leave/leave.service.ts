@@ -7,6 +7,7 @@ import { AllocateLeaveBalanceDto } from "./dto/allocate-leave-balance.dto";
 import { CreateLeaveRequestDto } from "./dto/create-leave-request.dto";
 import { ReviewLeaveRequestDto } from "./dto/review-leave-request.dto";
 import { assertNoDependents } from "../../common/assert-no-dependents";
+import { codeOrNext } from "../../common/next-code";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -21,12 +22,12 @@ export class LeaveService {
   // ── Leave types ───────────────────────────────────────────────────
 
   createLeaveType(organizationId: string, dto: CreateLeaveTypeDto) {
-    return this.prisma.withTenant(organizationId, (tx) =>
+    return this.prisma.withTenant(organizationId, async (tx) =>
       tx.leaveType.create({
         data: {
           organizationId,
           name: dto.name,
-          code: dto.code,
+          code: await codeOrNext(dto.code, tx.leaveType, { organizationId }, "LV"),
           defaultDaysPerYear: dto.defaultDaysPerYear,
           isPaid: dto.isPaid ?? true,
           carryForward: dto.carryForward ?? false,

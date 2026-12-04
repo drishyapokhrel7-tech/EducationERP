@@ -510,10 +510,6 @@ export default function TransportPage() {
                 <Input className="w-40" value={routeForm.name} onChange={(e) => setRouteForm((f) => ({ ...f, name: e.target.value }))} />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">Code</Label>
-                <Input className="w-24" value={routeForm.code} onChange={(e) => setRouteForm((f) => ({ ...f, code: e.target.value }))} />
-              </div>
-              <div className="space-y-1">
                 <Label className="text-xs">Vehicle</Label>
                 <NativeSelect
                   className="w-40"
@@ -608,7 +604,7 @@ export default function TransportPage() {
                 Add stop
               </Button>
             </div>
-            <Button type="submit" size="sm" disabled={!routeForm.name || !routeForm.code}>
+            <Button type="submit" size="sm" disabled={!routeForm.name}>
               Create route
             </Button>
           </form>

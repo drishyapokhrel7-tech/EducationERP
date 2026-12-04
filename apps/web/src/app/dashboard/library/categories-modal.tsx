@@ -31,7 +31,7 @@ export function CategoriesModal({
   function add(e: FormEvent) {
     e.preventDefault();
     setSubmitted(true);
-    if (!form.name.trim() || !form.code.trim()) return;
+    if (!form.name.trim()) return;
     submitAction(
       () => api.createBookCategory(form),
       () => {
@@ -113,9 +113,6 @@ export function CategoriesModal({
           <div className="flex flex-wrap items-start gap-3">
             <Field label="Name" htmlFor="cat-name" required error={submitted && !form.name.trim() && "Enter a name."} className="min-w-40 flex-1">
               <Input id="cat-name" className={formInputClass} placeholder="Science" value={form.name} aria-invalid={submitted && !form.name.trim()} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
-            </Field>
-            <Field label="Short code" htmlFor="cat-code" required hint="2–4 letters, e.g. SCI." error={submitted && !form.code.trim() && "Enter a code."} className="w-32">
-              <Input id="cat-code" className={formInputClass} placeholder="SCI" value={form.code} aria-invalid={submitted && !form.code.trim()} onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))} />
             </Field>
           </div>
           <Button type="submit" size="lg">
