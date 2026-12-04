@@ -13,6 +13,7 @@ import { useAuth } from "@/lib/auth-context";
 import { getAccessToken } from "@/lib/auth-storage";
 import { api } from "@/lib/api";
 import { CaptchaField } from "@/components/captcha-field";
+import { DemoLogins } from "@/components/demo-logins";
 import { AuthShell, authInputClassName } from "@/components/auth-shell";
 
 const LOGIN_BRAND_TAGS = ["Admissions", "Academics", "Finance", "Examinations"] as const;
@@ -344,6 +345,13 @@ export default function LoginPage() {
           {submitting ? "Signing in…" : "Sign in"}
         </Button>
       </form>
+      <DemoLogins
+        onPick={(id, pw) => {
+          setIdentifier(id);
+          setPassword(pw);
+          document.querySelector<HTMLInputElement>("input[placeholder=\"Type the numbers above\"]")?.focus();
+        }}
+      />
     </LoginShell>
   );
 }

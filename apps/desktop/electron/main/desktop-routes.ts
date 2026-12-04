@@ -56,6 +56,10 @@ async function route(ctx: DesktopRouteContext, path: string, req: http.IncomingM
   if (req.method === "GET" && path === "/desktop/status") {
     return send(res, 200, { linked: agent.linked, ...agent.status, linkJob });
   }
+  if (req.method === "GET" && path === "/desktop/demo-logins") {
+    if (!(await ctx.demoLoaded())) return send(res, 404, { message: "No demo school on this PC." });
+    return send(res, 200, { password: DEMO_PASSWORD, logins: DEMO_LOGINS.map(([role, login]) => ({ role, login })) });
+  }
   if (req.method === "GET" && path === "/desktop/demo") {
     return send(res, 200, demoPage(await ctx.demoLoaded(), agent.linked), "text/html; charset=utf-8");
   }
