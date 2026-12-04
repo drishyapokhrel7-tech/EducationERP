@@ -56,6 +56,29 @@ minute), behind a splash screen. Later starts take a few seconds.
   installers, face embeddings are stored as `real[]` on the desktop, and face
   matching (camera recognition, library face check) needs the cloud.
 
+## Demo school
+
+*File → Demo school…* (or "try it with a demo school" on the link page) adds
+Everest Academy & College, a fictional school from
+`services/api/prisma/seed-demo.ts`, with sample programs, classes and students
+and one login per role. The password for all is `DemoPass123!`:
+
+| Role | Sign in as |
+|---|---|
+| Organization Admin | `admin@everest-academy.demo` |
+| Principal | `principal@everest-academy.demo` |
+| Teacher | `teacher@everest-academy.demo` |
+| Accountant | `accountant@everest-academy.demo` |
+| Librarian | `librarian@everest-academy.demo` |
+| Receptionist | `reception@everest-academy.demo` |
+| Exam Coordinator | `exams@everest-academy.demo` |
+| Parent/Guardian | `parent@everest-academy.demo` |
+| Student | `everest-academy-college.STU-0001` |
+
+It is a separate organization beside any school already on the PC, and it can't
+be added to a PC linked to a web system. The seed is idempotent; the web
+system's `pnpm --filter @education-erp/api demo:seed` creates the same logins.
+
 ## Syncing with the web system
 
 A desktop is linked to one school (organization) on the web system. Linking

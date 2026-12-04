@@ -20,6 +20,18 @@ const prisma = new PrismaClient();
 const ORG_SLUG = "everest-academy-college";
 const DEMO_ADMIN_EMAIL = "admin@everest-academy.demo";
 const DEMO_ADMIN_PASSWORD = "DemoPass123!";
+const DEMO_PARENT_EMAIL = "parent@everest-academy.demo";
+
+// Synthetic staff logins (fictional names), one per everyday role. All
+// share DEMO_ADMIN_PASSWORD.
+const DEMO_STAFF = [
+  { role: "Principal", email: "principal@everest-academy.demo", firstName: "Demo", lastName: "Principal" },
+  { role: "Teacher", email: "teacher@everest-academy.demo", firstName: "Demo", lastName: "Teacher" },
+  { role: "Accountant", email: "accountant@everest-academy.demo", firstName: "Demo", lastName: "Accountant" },
+  { role: "Librarian", email: "librarian@everest-academy.demo", firstName: "Demo", lastName: "Librarian" },
+  { role: "Receptionist", email: "reception@everest-academy.demo", firstName: "Demo", lastName: "Receptionist" },
+  { role: "Exam Coordinator", email: "exams@everest-academy.demo", firstName: "Demo", lastName: "Exams" },
+];
 
 // Subject catalog. Names/codes follow the source sites exactly, including
 // where School and College use different terms for related ideas (e.g.
@@ -450,10 +462,80 @@ async function main() {
     }
   }
 
+  // One login per everyday role, plus a student and a parent, so each
+  // part of the app can be tried as the person who'd use it.
+  const logins = [{ role: "Organization Admin", login: DEMO_ADMIN_EMAIL }];
+  for (const staff of DEMO_STAFF) {
+    await upsertDemoLogin(organization.id, staff.role, {
+      email: staff.email,
+      firstName: staff.firstName,
+      lastName: staff.lastName,
+    });
+    logins.push({ role: staff.role, login: staff.email });
+  }
+
+  const firstStudent = await prisma.student.findFirst({
+    where: { organizationId: organization.id, studentCode: STUDENTS[0].code },
+  });
+  if (firstStudent) {
+    // Same identifier shape the app gives students (StudentsService):
+    // `{organization slug}.{student code}`.
+    const username = `${organization.slug}.${firstStudent.studentCode}`;
+    const user = await upsertDemoLogin(organization.id, "Student", {
+      email: `${username}@student.local`,
+      username,
+      firstName: firstStudent.firstName,
+      lastName: firstStudent.lastName,
+    });
+    if (!firstStudent.userId) {
+      await prisma.student.update({ where: { id: firstStudent.id }, data: { userId: user.id } });
+    }
+    logins.push({ role: "Student", login: username });
+
+    const link = await prisma.studentGuardian.findFirst({
+      where: { studentId: firstStudent.id },
+      include: { guardian: true },
+    });
+    if (link) {
+      const parent = await upsertDemoLogin(organization.id, "Parent/Guardian", {
+        email: DEMO_PARENT_EMAIL,
+        firstName: link.guardian.firstName,
+        lastName: link.guardian.lastName,
+      });
+      if (!link.guardian.userId) {
+        await prisma.guardian.update({ where: { id: link.guardian.id }, data: { userId: parent.id } });
+      }
+      logins.push({ role: "Parent/Guardian", login: DEMO_PARENT_EMAIL });
+    }
+  }
+
   // eslint-disable-next-line no-console
   console.log(`Demo org ready: ${organization.name} (slug: ${organization.slug})`);
   // eslint-disable-next-line no-console
-  console.log(`Login: ${DEMO_ADMIN_EMAIL} / ${DEMO_ADMIN_PASSWORD}`);
+  console.log(`Demo logins (password for all: ${DEMO_ADMIN_PASSWORD}):`);
+  // eslint-disable-next-line no-console
+  for (const l of logins) console.log(`  ${l.role.padEnd(20)} ${l.login}`);
+}
+
+// A synthetic login with one system role. Idempotent by email.
+async function upsertDemoLogin(
+  organizationId: string,
+  roleName: string,
+  user: { email: string; username?: string; firstName: string; lastName: string },
+) {
+  const existing = await prisma.user.findUnique({ where: { email: user.email } });
+  if (existing) return existing;
+  const role = await prisma.role.findFirst({ where: { name: roleName, organizationId: null } });
+  if (!role) throw new Error(`System role "${roleName}" is not seeded — run prisma:seed first`);
+  return prisma.user.create({
+    data: {
+      organizationId,
+      ...user,
+      passwordHash: await argon2.hash(DEMO_ADMIN_PASSWORD),
+      status: "ACTIVE",
+      userRoles: { create: { roleId: role.id } },
+    },
+  });
 }
 
 async function upsertByCode(

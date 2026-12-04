@@ -102,6 +102,28 @@ function showMainWindow(): void {
   void mainWindow.loadURL(`${local}${startPath}`);
 }
 
+async function loadDemo(script: string): Promise<void> {
+  if (!db) return;
+  await runNodeToEnd("demo-seed", script, { DATABASE_URL: db.ownerUrl });
+}
+
+async function demoLoaded(): Promise<boolean> {
+  if (!db) return false;
+  const c = db.client();
+  await c.connect();
+  try {
+    const r = await c.query(`SELECT 1 FROM organizations WHERE slug = 'everest-academy-college'`);
+    return r.rowCount === 1;
+  } finally {
+    await c.end();
+  }
+}
+
+function openDemoPage(): void {
+  showMainWindow();
+  void mainWindow?.loadURL(`${localUrl()}/desktop/demo`);
+}
+
 function openSyncPage(): void {
   showMainWindow();
   void mainWindow?.loadURL(`${localUrl()}/desktop/sync`);
@@ -134,6 +156,7 @@ function buildMenus(): void {
         label: "File",
         submenu: [
           { label: "Sync with web system…", click: openSyncPage },
+          { label: "Demo school…", click: openDemoPage },
           { label: "Open in web browser", click: () => void shell.openExternal(localUrl()) },
           { label: "Open data folder", click: () => void shell.openPath(dataDir()) },
           { label: "Open logs folder", click: () => void shell.openPath(dataDir("logs")) },
@@ -214,6 +237,8 @@ async function boot(): Promise<void> {
           {
             agent,
             defaultCloudUrl: process.env.EDU_CLOUD_URL ?? config.defaultCloudUrl ?? "",
+            loadDemo: () => loadDemo(paths.apiDemoSeed),
+            demoLoaded,
             saveLink: (link) => {
               config.sync = link;
               saveConfig(config);

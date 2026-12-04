@@ -11,6 +11,9 @@ export interface DesktopRouteContext {
   agent: SyncAgent;
   defaultCloudUrl: string;
   saveLink: (link: SyncLink) => void;
+  /** Fills this PC's empty database with the demo school. */
+  loadDemo: () => Promise<void>;
+  demoLoaded: () => Promise<boolean>;
 }
 
 let linkJob: { message: string; error: string | null; done: boolean } | null = null;
@@ -53,6 +56,9 @@ async function route(ctx: DesktopRouteContext, path: string, req: http.IncomingM
   if (req.method === "GET" && path === "/desktop/status") {
     return send(res, 200, { linked: agent.linked, ...agent.status, linkJob });
   }
+  if (req.method === "GET" && path === "/desktop/demo") {
+    return send(res, 200, demoPage(await ctx.demoLoaded(), agent.linked), "text/html; charset=utf-8");
+  }
   if (req.method === "GET" && (path === "/desktop/link" || path === "/desktop/sync")) {
     return send(res, 200, page(ctx.defaultCloudUrl), "text/html; charset=utf-8");
   }
@@ -63,6 +69,15 @@ async function route(ctx: DesktopRouteContext, path: string, req: http.IncomingM
   if (req.method === "POST" && path === "/desktop/api/sync-now") {
     await agent.syncNow();
     return send(res, 200, agent.status);
+  }
+  if (req.method === "POST" && path === "/desktop/api/demo") {
+    // A separate organization: it sits beside any school already on this
+    // PC. Not on a linked PC, whose data goes up to the school's web system.
+    if (agent.linked) {
+      return send(res, 409, { message: "This PC is linked to your school's web system, so the demo school can't be added here." });
+    }
+    await ctx.loadDemo();
+    return send(res, 200, { loaded: true });
   }
   if (req.method === "POST" && path === "/desktop/api/link") {
     if (agent.linked) return send(res, 409, { message: "This PC is already linked." });
@@ -161,7 +176,9 @@ function linkForm(){app.innerHTML=\`<h1>Link to your school's web system</h1>
   <input id="ca" placeholder="Type the numbers above" style="margin-top:8px" required autocomplete="off">
   <label for="dn">Name for this PC</label><input id="dn" placeholder="Office PC">
   <div class="err" id="err"></div><button class="primary" id="go">Link and download</button></form>
-  <p class="hint" style="margin-top:16px">Not now? <a href="/dashboard">Use the ERP on this PC only</a>. You can link it later from the sync status in the top bar.</p>\`;
+  <p class="hint" style="margin-top:16px">Not now? <a href="/register">Set up a new school on this PC only</a>, or <a href="#" id="demo">try it with a demo school</a>. You can link a PC with no school data later from the sync status in the top bar.</p>\`;
+  document.getElementById('demo').onclick=async e=>{e.preventDefault();app.innerHTML='<h1>Loading the demo school…</h1><p class="sub">Everest Academy &amp; College, with sample programs, classes, students and a login for each role. About half a minute.</p><div class="bar"><i></i></div>';
+    try{await api('/desktop/api/demo',{});location.href='/desktop/demo'}catch(x){app.innerHTML='<h1>Couldn\\'t load the demo</h1><p class="bad">'+esc(x.message)+'</p><a href="/desktop/link">Back</a>'}};
   document.getElementById('url').addEventListener('change',loadCaptcha);document.getElementById('rc').onclick=loadCaptcha;
   if(DEFAULT_URL)loadCaptcha();
   document.getElementById('f').onsubmit=async e=>{e.preventDefault();const b=document.getElementById('go');const err=document.getElementById('err');err.textContent='';b.disabled=true;b.textContent='Signing in…';
@@ -184,4 +201,48 @@ async function render(){const s=await api('/desktop/status');
   clearTimeout(window.__t);window.__t=setTimeout(render,5000)}
 render().catch(e=>{app.textContent=e.message});
 </script></body></html>`;
+}
+
+// Demo logins (services/api/prisma/seed-demo.ts). Synthetic accounts in a
+// fictional school, so listing the shared password here is fine.
+export const DEMO_PASSWORD = "DemoPass123!";
+export const DEMO_LOGINS: [string, string][] = [
+  ["Organization Admin", "admin@everest-academy.demo"],
+  ["Principal", "principal@everest-academy.demo"],
+  ["Teacher", "teacher@everest-academy.demo"],
+  ["Accountant", "accountant@everest-academy.demo"],
+  ["Librarian", "librarian@everest-academy.demo"],
+  ["Receptionist", "reception@everest-academy.demo"],
+  ["Exam Coordinator", "exams@everest-academy.demo"],
+  ["Parent/Guardian", "parent@everest-academy.demo"],
+  ["Student", "everest-academy-college.STU-0001"],
+];
+
+function demoPage(loaded: boolean, linked: boolean): string {
+  const rows = DEMO_LOGINS.map(
+    ([role, login]) => `<tr><td>${role}</td><td><code>${login}</code></td></tr>`,
+  ).join("");
+  const body = loaded
+    ? `<h1>Demo school</h1>
+<p>Everest Academy &amp; College, a fictional school. Sign in as any of these; the password for all is <code>${DEMO_PASSWORD}</code>.</p>
+<table>${rows}</table><a class="btn" href="/login">Go to sign in</a>`
+    : linked
+      ? `<h1>Demo school</h1><p>This PC is linked to your school's web system, so the demo school can't be added here.</p>`
+      : `<h1>Try a demo school</h1>
+<p>Adds Everest Academy &amp; College, a fictional school with sample programs, classes and students, and a login for each role (admin, principal, teacher, accountant, librarian, receptionist, exams, parent, student). It sits beside any school already on this PC and doesn't change it.</p>
+<div id="err" style="color:#c0392b"></div><a class="btn" href="#" id="load">Load the demo school</a>
+<script>document.getElementById('load').onclick=async e=>{e.preventDefault();const b=e.target;b.textContent='Loading… (about half a minute)';b.style.opacity=.7;
+const r=await fetch('/desktop/api/demo',{method:'POST',headers:{'content-type':'application/json'},body:'{}'});
+if(r.ok)location.reload();else{const j=await r.json().catch(()=>({}));document.getElementById('err').textContent=j.message||'Loading failed';b.textContent='Try again';b.style.opacity=1}}</script>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Demo school</title>
+<style>
+  :root{--bg:#f6f7fb;--card:#fff;--fg:#1b2030;--muted:#667085;--border:#e4e7ef;--primary:#3340b5}
+  @media (prefers-color-scheme:dark){:root{--bg:#10131c;--card:#181c28;--fg:#eef0f6;--muted:#98a1b3;--border:#2a3041;--primary:#7d87ff}}
+  body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 -apple-system,"Segoe UI",system-ui,sans-serif}
+  main{max-width:620px;margin:48px auto;padding:0 16px}.card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:28px}
+  h1{font-size:22px;margin:0 0 4px}p{color:var(--muted);margin:0 0 18px}table{width:100%;border-collapse:collapse}
+  td{padding:9px 0;border-bottom:1px solid var(--border)}td:first-child{color:var(--muted);width:42%}code{font:13.5px ui-monospace,Menlo,monospace}
+  a.btn{display:block;text-align:center;margin-top:22px;background:var(--primary);color:#fff;text-decoration:none;padding:11px;border-radius:10px;font-weight:600}
+</style></head><body><main><div class="card">${body}</div>
+<p style="text-align:center;margin-top:18px"><a href="/dashboard" style="color:var(--primary)">← Back to the ERP</a></p></main></body></html>`;
 }

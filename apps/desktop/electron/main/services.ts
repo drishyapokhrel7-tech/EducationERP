@@ -12,6 +12,7 @@ export interface AppPaths {
   apiMain: string;
   /** The API's seed: system roles and the permission catalogue. */
   apiSeed: string;
+  apiDemoSeed: string;
   webServer: string;
   migrations: string;
 }
@@ -20,6 +21,7 @@ export function sourcePaths(repoRoot: string): AppPaths {
   return {
     apiMain: path.join(repoRoot, "services/api/dist/src/main.js"),
     apiSeed: path.join(repoRoot, "services/api/dist/prisma/seed.js"),
+    apiDemoSeed: path.join(repoRoot, "services/api/dist/prisma/seed-demo.js"),
     webServer: path.join(repoRoot, "apps/web/.next-desktop/standalone/apps/web/server.js"),
     migrations: path.join(repoRoot, "services/api/prisma/migrations"),
   };
