@@ -1,5 +1,6 @@
 import pg from "pg";
 import { CloudClient, CloudError, type CloudChange, type PushChange } from "./cloud";
+import { FileMapper } from "./files";
 
 // Keeps this PC's database and the web system's database in step, the
 // same loop shape as GarmentERP Desktop's hubAgent: every few seconds,
@@ -54,6 +55,8 @@ export class SyncAgent {
     private readonly connect: () => pg.Client,
     private link: SyncLink | null,
     private readonly onChange: (status: SyncStatus) => void = () => {},
+    /** <app data>/files: where the API keeps uploads on this PC. */
+    private readonly filesDir: string | null = null,
   ) {
     this.status_ = {
       state: link ? "idle" : "unlinked",
@@ -96,6 +99,11 @@ export class SyncAgent {
       CREATE TABLE IF NOT EXISTS "_desktop_sync_failures" (
         "tableName" TEXT NOT NULL, "rowId" TEXT NOT NULL, message TEXT NOT NULL,
         at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY ("tableName", "rowId"));`);
+    await FileMapper.ensureTable(db);
+  }
+
+  private files(cloud: CloudClient, link: SyncLink): FileMapper | null {
+    return this.filesDir ? new FileMapper(this.filesDir, cloud, link.organizationId) : null;
   }
 
   private async getState(db: pg.Client, key: string): Promise<string | null> {
@@ -174,6 +182,7 @@ export class SyncAgent {
     await this.withDb(async (db) => {
       await this.ensureLocalTables(db);
       const cloud = new CloudClient(link.cloudUrl, link.token, await this.schema(db));
+      const files = this.files(cloud, link);
       const plan = await cloud.snapshotPlan();
       const tables = await this.tables(db);
       await db.query("BEGIN");
@@ -189,7 +198,10 @@ export class SyncAgent {
           let after: string | null = null;
           do {
             const page = await cloud.snapshotPage(name, after);
-            await this.applyRows(db, table, page.rows);
+            const rows: Record<string, unknown>[] = [];
+            // One at a time: a page can reference many files.
+            for (const r of page.rows) rows.push(files ? await files.toLocal(db, r) : r);
+            await this.applyRows(db, table, rows);
             after = page.next;
           } while (after);
         }
@@ -241,8 +253,9 @@ export class SyncAgent {
       await this.withDb(async (db) => {
         await this.ensureLocalTables(db);
         const cloud = new CloudClient(link.cloudUrl, link.token, await this.schema(db));
-        await this.push(db, cloud);
-        await this.pull(db, cloud);
+        const files = this.files(cloud, link);
+        await this.push(db, cloud, files);
+        await this.pull(db, cloud, files);
         this.setStatus({
           state: "idle",
           lastSyncAt: new Date().toISOString(),
@@ -275,7 +288,7 @@ export class SyncAgent {
     return r.rows.map((f) => ({ ...f, at: f.at.toISOString() }));
   }
 
-  private async push(db: pg.Client, cloud: CloudClient) {
+  private async push(db: pg.Client, cloud: CloudClient, files: FileMapper | null) {
     const tables = await this.tables(db);
     for (;;) {
       const pushed = (await this.getState(db, "pushedSeq")) ?? "0";
@@ -301,7 +314,7 @@ export class SyncAgent {
         const c = latest.get(key)!;
         const table = tables.get(c.table);
         if (!table || table.mode === "global") continue;
-        const row = (
+        let row = (
           await db.query<{ row: Record<string, unknown> }>(
             `SELECT to_jsonb(t) AS row FROM ${quote(c.table)} t WHERE t.id::text = $1`,
             [c.id],
@@ -309,6 +322,8 @@ export class SyncAgent {
         ).rows[0]?.row;
         // System roles (organizationId NULL) belong to the web system.
         if (row && table.mode === "org" && row.organizationId == null) continue;
+        // Files this PC holds go up first; the row carries their web URLs.
+        if (row && files) row = await files.toCloud(db, row);
         changes.push(
           row
             ? { table: c.table, id: c.id, op: "U", row, changedAt: c.changedAt.toISOString() }
@@ -337,7 +352,7 @@ export class SyncAgent {
     }
   }
 
-  private async pull(db: pg.Client, cloud: CloudClient) {
+  private async pull(db: pg.Client, cloud: CloudClient, files: FileMapper | null) {
     const tables = await this.tables(db);
     for (;;) {
       const since = (await this.getState(db, "pulledSeq")) ?? "0";
@@ -365,7 +380,8 @@ export class SyncAgent {
           if (c.op === "D") {
             await db.query(`DELETE FROM ${quote(c.table)} WHERE id::text = $1`, [c.id]);
           } else if (c.row) {
-            upserts.set(c.table, [...(upserts.get(c.table) ?? []), c.row]);
+            const row = files ? await files.toLocal(db, c.row) : c.row;
+            upserts.set(c.table, [...(upserts.get(c.table) ?? []), row]);
           }
         }
         for (const [name, rows] of upserts) await this.applyRows(db, tables.get(name)!, rows);

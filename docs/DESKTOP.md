@@ -124,13 +124,22 @@ sides:
   (no triggers, no foreign-key ordering) in the same transaction that moves
   the cursor. Rows edited locally and not yet pushed are skipped this round.
 - Rows the cloud refuses are listed on the Sync page (`_desktop_sync_failures`).
+- **Uploaded files** cross with their rows (`sync/files.ts`). A desktop
+  stores uploads as `/api/uploads/<org>/<file>`; the web system uses its
+  storage's URLs (Google Drive in production). Pushing, each desktop file in a
+  row is uploaded once (`POST /sync/files`) and the row goes up with the web
+  URL. Pulling, each web file URL (prefixes from `GET /sync/files/config`) is
+  downloaded once into `<app data>/files` and the row is stored with the
+  desktop URL, so files open offline. `_desktop_files` remembers each pair. A
+  file that can't be fetched keeps its web URL and is tried again next time.
 - The device sends its newest migration name; a desktop on another schema
   version is told to update instead of syncing.
 
 **Testing.** `pnpm --filter @education-erp/desktop test:sync` (after
 `build:api`) runs a stand-in cloud (second embedded Postgres + the real API) and
 a desktop database, and checks linking, both directions, deletes, both conflict
-outcomes, offline and reconnect, school isolation, and token/schema refusals.
+outcomes, offline and reconnect, uploaded files both ways, school isolation, and
+token/schema refusals.
 To use a real (already migrated) database as the cloud instead, set
 `HARNESS_CLOUD_URL` (owner) and `HARNESS_CLOUD_RUNTIME_URL` (`app_runtime`); the
 test schools it creates there are deleted at the end.
@@ -147,7 +156,6 @@ test schools it creates there are deleted at the end.
 
 ## Known gaps
 
-- **Uploaded files** don't sync yet: the rows do, the files in `files/` don't.
 - **Duplicate numbers**: two sides issuing the same receipt or student number
   offline is refused by the unique index and listed as a failed row; automatic
   renumbering is not built.

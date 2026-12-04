@@ -226,7 +226,7 @@ async function boot(): Promise<void> {
     await runNodeToEnd("seed", paths.apiSeed, { DATABASE_URL: db.ownerUrl });
     progress("Starting the ERP…");
     services = await startServices(config, db, paths);
-    const agent = new SyncAgent(db.client, config.sync ?? null, updateSyncTray);
+    const agent = new SyncAgent(db.client, config.sync ?? null, updateSyncTray, dataDir("files"));
     syncAgent = agent;
     if (config.sync) agent.start();
     else if (await agent.isEmpty()) startPath = "/desktop/link";

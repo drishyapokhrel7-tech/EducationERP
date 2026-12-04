@@ -15,4 +15,9 @@ export interface StoredFile {
 // actually in use.
 export interface StorageDriver {
   upload(organizationId: string, file: UploadedFileInput): Promise<StoredFile>;
+  /**
+   * How this driver's file URLs start, so desktop sync can recognise
+   * stored files inside synced rows and copy them to the PC.
+   */
+  publicUrlPrefixes(): string[];
 }

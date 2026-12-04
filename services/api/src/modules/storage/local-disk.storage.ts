@@ -32,4 +32,10 @@ export class LocalDiskStorageDriver implements StorageDriver {
     await writeFile(fullPath, file.buffer);
     return { key, url: `${this.publicBaseUrl}/${key}` };
   }
+
+  publicUrlPrefixes(): string[] {
+    // A relative base (the desktop's "/api/uploads") only means something
+    // on the same host, so it is not a prefix another machine can fetch.
+    return /^https?:\/\//.test(this.publicBaseUrl) ? [`${this.publicBaseUrl}/`] : [];
+  }
 }

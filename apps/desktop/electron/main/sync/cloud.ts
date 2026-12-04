@@ -106,6 +106,20 @@ export class CloudClient {
     );
   }
 
+  fileConfig() {
+    return request<{ prefixes: string[] }>(`${this.baseUrl}/sync/files/config`, { headers: this.headers() });
+  }
+
+  uploadFile(bytes: Buffer, name: string, mimetype: string) {
+    const form = new FormData();
+    form.append("file", new Blob([new Uint8Array(bytes)], { type: mimetype }), name);
+    return request<{ url: string }>(
+      `${this.baseUrl}/sync/files`,
+      { method: "POST", headers: this.headers(), body: form },
+      120_000,
+    );
+  }
+
   push(baseSeq: string, changes: PushChange[]) {
     return request<{ applied: number; conflicts: number; errors: { table: string; id: string; message: string }[] }>(
       `${this.baseUrl}/sync/changes`,

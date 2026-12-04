@@ -34,4 +34,8 @@ export class S3StorageDriver implements StorageDriver {
     );
     return { key, url: `${this.publicBaseUrl}/${key}` };
   }
+
+  publicUrlPrefixes(): string[] {
+    return this.publicBaseUrl ? [`${this.publicBaseUrl}/`] : [];
+  }
 }

@@ -63,4 +63,13 @@ export class GoogleDriveStorageDriver implements StorageDriver {
 
     return { key: fileId, url };
   }
+
+  publicUrlPrefixes(): string[] {
+    // webContentLink / webViewLink forms Drive hands back.
+    return [
+      "https://drive.google.com/uc?",
+      "https://drive.google.com/file/d/",
+      "https://drive.usercontent.google.com/",
+    ];
+  }
 }

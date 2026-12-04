@@ -1,4 +1,21 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Query, UseGuards } from "@nestjs/common";
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Query,
+  UploadedFile,
+  UseGuards,
+  UseInterceptors,
+} from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
+import { memoryStorage } from "multer";
+import { GENERAL_UPLOAD_OPTIONS } from "../../common/upload-limits";
+import { StorageService } from "../storage/storage.service";
 import { Throttle } from "@nestjs/throttler";
 import { JwtAuthGuard } from "../../common/auth/jwt-auth.guard";
 import { PermissionsGuard } from "../../common/auth/permissions.guard";
@@ -45,7 +62,31 @@ export class SyncDevicesController {
 @Throttle({ default: { limit: 600, ttl: 60_000 } })
 @Controller("sync")
 export class SyncController {
-  constructor(private readonly sync: SyncService) {}
+  constructor(
+    private readonly sync: SyncService,
+    private readonly storage: StorageService,
+  ) {}
+
+  // Files referenced by synced rows. A desktop stores uploads on the PC
+  // ("/api/uploads/..."); before pushing a row that points at one, it
+  // uploads the file here and sends the row with the returned URL. When
+  // pulling, it downloads files whose URLs start with one of `prefixes`.
+  @Get("files/config")
+  fileConfig() {
+    return { prefixes: this.storage.publicUrlPrefixes() };
+  }
+
+  @Post("files")
+  @UseInterceptors(FileInterceptor("file", { storage: memoryStorage(), ...GENERAL_UPLOAD_OPTIONS }))
+  async uploadFile(@CurrentDevice() device: DeviceContext, @UploadedFile() file?: Express.Multer.File) {
+    if (!file) throw new BadRequestException("No file");
+    const stored = await this.storage.upload(device.organizationId, {
+      buffer: file.buffer,
+      originalName: file.originalname,
+      mimetype: file.mimetype,
+    });
+    return { url: stored.url };
+  }
 
   @Get("snapshot")
   plan(@CurrentDevice() device: DeviceContext) {

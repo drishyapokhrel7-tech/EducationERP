@@ -53,6 +53,11 @@ export class StorageService {
     return new LocalDiskStorageDriver();
   }
 
+  /** URL prefixes of files this storage holds (see StorageDriver). */
+  publicUrlPrefixes(): string[] {
+    return this.driver.publicUrlPrefixes();
+  }
+
   async upload(organizationId: string, file: UploadedFileInput): Promise<StoredFile> {
     if (file.buffer.length === 0) {
       throw new BadRequestException("The uploaded file is empty");

@@ -63,6 +63,7 @@ async function startApi(db: RunningPostgres) {
       PLATFORM_JWT_SECRET: crypto.randomBytes(32).toString("hex"),
       STORAGE_DRIVER: "local",
       LOCAL_STORAGE_DIR: path.join(work, "files"),
+      LOCAL_STORAGE_PUBLIC_BASE_URL: `${cloudUrl}/uploads`,
       REDIS_URL: "",
     },
   });
@@ -130,6 +131,7 @@ async function main() {
   await sql(cloud, `INSERT INTO organizations (id, name, slug, "updatedAt") VALUES ($1, 'Harness School', $3, now()), ($2, 'Other School', $4, now())`, [org, other, `harness-${org.slice(0, 8)}`, `other-${other.slice(0, 8)}`]);
   cleanup = async () => {
     // Remove everything this run made on the cloud (cascades from the schools).
+    await sql(cloud, `DELETE FROM students WHERE "organizationId" = ANY($1::text[])`, [[org, other]]).catch(() => {});
     await sql(cloud, `DELETE FROM sync_conflicts WHERE "organizationId" = ANY($1::text[])`, [[org, other]]).catch(() => {});
     await sql(cloud, `DELETE FROM organizations WHERE id = ANY($1::text[])`, [[org, other]]);
     await sql(cloud, `DELETE FROM "_sync_changes" WHERE "organizationId" = ANY($1::text[])`, [[org, other]]);
@@ -152,7 +154,8 @@ async function main() {
   const desk = await startPostgres(pgOpts("desktop", 54412), migrations, () => {});
   databases.push(desk);
   await runToEnd(seed, { DATABASE_URL: desk.ownerUrl });
-  const agent = new SyncAgent(desk.client, null);
+  const deskFiles = path.join(work, "desktop-files");
+  const agent = new SyncAgent(desk.client, null, () => {}, deskFiles);
 
   step("1. Linking downloads the school");
   check("desktop starts empty", await agent.isEmpty());
@@ -241,7 +244,38 @@ async function main() {
   check("back online: sent", (await subjectName(cloud, s1)) === "edited offline" && agent.status.state === "idle", agent.status);
   check("nothing waiting", agent.status.pending === 0, agent.status);
 
-  step("7. The web system refuses what isn't this school's");
+  step("7. Uploaded files, both ways");
+  const photo = crypto.randomBytes(2048);
+  fs.mkdirSync(path.join(deskFiles, org), { recursive: true });
+  fs.writeFileSync(path.join(deskFiles, org, "photo-1.png"), photo);
+  const st1 = crypto.randomUUID();
+  const localPhoto = `/api/uploads/${org}/photo-1.png`;
+  await sql(desk, `INSERT INTO students (id, "organizationId", "studentCode", "firstName", "lastName", "dateOfBirth", "photoUrl", "updatedAt")
+    VALUES ($1, $2, 'STU-9001', 'Asha', 'Gurung', '2014-04-01', $3, now())`, [st1, org, localPhoto]);
+  await agent.syncNow();
+  const photoUrl = async (db: RunningPostgres, id: string) =>
+    (await sql<{ photoUrl: string | null }>(db, `SELECT "photoUrl" FROM students WHERE id = $1`, [id]))[0]?.photoUrl ?? null;
+  const cloudPhoto = await photoUrl(cloud, st1);
+  check("desktop photo reached the web as a web file", !!cloudPhoto?.startsWith(`${cloudUrl}/uploads/${org}/`), cloudPhoto);
+  const fetched = cloudPhoto ? Buffer.from(await (await fetch(cloudPhoto)).arrayBuffer()) : Buffer.alloc(0);
+  check("…with the same bytes", fetched.equals(photo));
+  check("the desktop row keeps its own file", (await photoUrl(desk, st1)) === localPhoto);
+
+  const doc = crypto.randomBytes(3000);
+  fs.mkdirSync(path.join(work, "files", org), { recursive: true });
+  fs.writeFileSync(path.join(work, "files", org, "web-photo.png"), doc);
+  const st2 = crypto.randomUUID();
+  await sql(cloud, `INSERT INTO students (id, "organizationId", "studentCode", "firstName", "lastName", "dateOfBirth", "photoUrl", "updatedAt")
+    VALUES ($1, $2, 'STU-9002', 'Bikash', 'Rai', '2013-09-12', $3, now())`, [st2, org, `${cloudUrl}/uploads/${org}/web-photo.png`]);
+  await sql(cloud, `UPDATE students SET "firstName" = 'Asha K.', "updatedAt" = now() WHERE id = $1`, [st1]);
+  await agent.syncNow();
+  const deskPhoto = await photoUrl(desk, st2);
+  check("web photo arrives as a file on the PC", !!deskPhoto?.startsWith(`/api/uploads/${org}/synced-`), deskPhoto);
+  const onDisk = deskPhoto ? path.join(deskFiles, deskPhoto.replace("/api/uploads/", "")) : "";
+  check("…with the same bytes", !!onDisk && fs.existsSync(onDisk) && fs.readFileSync(onDisk).equals(doc));
+  check("a web edit to a row with a desktop photo keeps the PC's file", (await photoUrl(desk, st1)) === localPhoto, await photoUrl(desk, st1));
+
+  step("8. The web system refuses what isn't this school's");
   const client = new CloudClient(cloudUrl, link.token, await agent.schemaVersion());
   const forged = await client.push("0", [
     {
