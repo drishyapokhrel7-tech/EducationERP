@@ -17,6 +17,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import pg from "pg";
 import { startPostgres, type RunningPostgres } from "../electron/main/postgres";
 import { SyncAgent, type SyncLink } from "../electron/main/sync/agent";
 import { CloudClient } from "../electron/main/sync/cloud";
@@ -45,6 +46,7 @@ function runToEnd(script: string, env: Record<string, string>) {
 
 let api: ChildProcess | null = null;
 const databases: RunningPostgres[] = [];
+let cleanup: (() => Promise<void>) | null = null;
 async function startApi(db: RunningPostgres) {
   const log = fs.openSync(path.join(work, "api.log"), "a");
   api = spawn(process.execPath, [path.join(apiDir, "dist/src/main.js")], {
@@ -101,9 +103,22 @@ async function main() {
     runtimePassword: "harness-runtime",
   });
 
-  step("Starting the stand-in cloud (Postgres + API)…");
-  const cloud = await startPostgres(pgOpts("cloud", 54411), migrations, () => {});
-  databases.push(cloud);
+  // HARNESS_CLOUD_URL (owner) + HARNESS_CLOUD_RUNTIME_URL (app_runtime):
+  // use a real, already-migrated database (e.g. a Neon test database) as
+  // the cloud instead of a local one.
+  const external = process.env.HARNESS_CLOUD_URL;
+  let cloud: RunningPostgres;
+  if (external) {
+    step("Using the external cloud database (+ local API)…");
+    const runtimeUrl = process.env.HARNESS_CLOUD_RUNTIME_URL ?? external;
+    cloud = { ownerUrl: external, runtimeUrl, pgvector: true, client: () => new pg.Client({ connectionString: external }), stop: async () => {} };
+    await sql(cloud, `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_runtime;
+      GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_runtime;`);
+  } else {
+    step("Starting the stand-in cloud (Postgres + API)…");
+    cloud = await startPostgres(pgOpts("cloud", 54411), migrations, () => {});
+    databases.push(cloud);
+  }
   await runToEnd(seed, { DATABASE_URL: cloud.ownerUrl });
   await startApi(cloud);
 
@@ -112,7 +127,13 @@ async function main() {
   const org = crypto.randomUUID();
   const other = crypto.randomUUID();
   const [s1, s2, otherSubject, role] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
-  await sql(cloud, `INSERT INTO organizations (id, name, slug, "updatedAt") VALUES ($1, 'Harness School', 'harness-school', now()), ($2, 'Other School', 'other-school', now())`, [org, other]);
+  await sql(cloud, `INSERT INTO organizations (id, name, slug, "updatedAt") VALUES ($1, 'Harness School', $3, now()), ($2, 'Other School', $4, now())`, [org, other, `harness-${org.slice(0, 8)}`, `other-${other.slice(0, 8)}`]);
+  cleanup = async () => {
+    // Remove everything this run made on the cloud (cascades from the schools).
+    await sql(cloud, `DELETE FROM sync_conflicts WHERE "organizationId" = ANY($1::text[])`, [[org, other]]).catch(() => {});
+    await sql(cloud, `DELETE FROM organizations WHERE id = ANY($1::text[])`, [[org, other]]);
+    await sql(cloud, `DELETE FROM "_sync_changes" WHERE "organizationId" = ANY($1::text[])`, [[org, other]]);
+  };
   await sql(cloud, `INSERT INTO subjects (id, "organizationId", name, code, "updatedAt") VALUES ($1, $4, 'Maths', 'MTH', now()), ($2, $4, 'Science', 'SCI', now()), ($3, $5, 'Secret', 'SEC', now())`, [s1, s2, otherSubject, org, other]);
   await sql(cloud, `INSERT INTO roles (id, "organizationId", name, "isSystem", "updatedAt") VALUES ($1, $2, 'Librarian', false, now())`, [role, org]);
 
@@ -251,6 +272,7 @@ main()
   })
   .finally(async () => {
     stopApi();
+    if (cleanup) await cleanup().then(() => console.log("Removed the test schools from the cloud."), (e: Error) => console.log(`Cleanup failed: ${e.message}`));
     for (const db of databases) await db.stop().catch(() => {});
     if (!failures) fs.rmSync(work, { recursive: true, force: true });
     else console.log(`Left ${work} for inspection (api.log).`);

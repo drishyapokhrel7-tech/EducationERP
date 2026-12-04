@@ -108,13 +108,16 @@ sides:
 `build:api`) runs a stand-in cloud (second embedded Postgres + the real API) and
 a desktop database, and checks linking, both directions, deletes, both conflict
 outcomes, offline and reconnect, school isolation, and token/schema refusals.
+To use a real (already migrated) database as the cloud instead, set
+`HARNESS_CLOUD_URL` (owner) and `HARNESS_CLOUD_RUNTIME_URL` (`app_runtime`); the
+test schools it creates there are deleted at the end.
 
 ## Status
 
 | Phase | What | State |
 |---|---|---|
 | 1 | Desktop shell: Postgres, API, web UI, gateway, tray, menus | done (macOS tested from source; backups not yet: the bundled Postgres has no `pg_dump`) |
-| 2 | Link to the school's cloud account, first download | built; tested against a local stand-in cloud, not yet against Neon |
+| 2 | Link to the school's cloud account, first download | built; passes the sync test against a local stand-in cloud and a Neon database |
 | 3 | Two-way sync with conflict list | built; same. Conflict list is recorded on the cloud, not yet shown in a UI |
 | 4 | Phones on the LAN (QR pairing) | planned |
 | 5 | Windows and macOS installers, auto-update | planned |
