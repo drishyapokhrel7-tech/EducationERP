@@ -60,6 +60,18 @@ export default function RegisterPage() {
   );
 }
 
+// Suggested prefix code: the first letter of each word of the institution
+// name, up to 3 ("Greenwood International School" → "gis"). A one-word
+// name uses its first 3 letters, since the code needs at least 2.
+function prefixFromName(name: string): string {
+  const words = name.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+  if (words.length === 1) return words[0].slice(0, 3);
+  return words
+    .slice(0, 3)
+    .map((w) => w[0])
+    .join("");
+}
+
 function RegisterPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -89,8 +101,15 @@ function RegisterPageContent() {
   // reaching /dashboard, they're a nudge in front of it, not a gate.
   const [step, setStep] = useState<"invite-team" | "plans" | null>(null);
 
+  // The prefix follows the institution name until someone types their own.
+  const [slugEdited, setSlugEdited] = useState(false);
+
   function update<K extends keyof typeof form>(key: K, value: string) {
-    setForm((prev) => ({ ...prev, [key]: value }));
+    setForm((prev) => ({
+      ...prev,
+      [key]: value,
+      ...(key === "organizationName" && !slugEdited ? { slug: prefixFromName(value) } : {}),
+    }));
   }
 
   async function onSubmit(e: FormEvent) {
@@ -221,12 +240,17 @@ function RegisterPageContent() {
               id="slug"
               required
               className={authInputClassName}
-              placeholder="my-school"
+              placeholder="gis"
               value={form.slug}
-              onChange={(e) => update("slug", e.target.value)}
+              onChange={(e) => {
+                // Cleared: follow the institution name again from its next change.
+                setSlugEdited(e.target.value !== "");
+                update("slug", e.target.value);
+              }}
             />
             <p className="text-muted-foreground text-xs">
-              Short code used in every student ID, e.g.{" "}
+              Filled in from the institution name&apos;s initials; change it if you like. Used in
+              every student ID, e.g.{" "}
               <span className="font-mono">{form.slug || "prefix"}.STU001</span>
             </p>
           </div>
