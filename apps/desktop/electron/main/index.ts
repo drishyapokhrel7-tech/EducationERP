@@ -2,8 +2,8 @@ import { app, BrowserWindow, dialog, Menu, nativeImage, shell, Tray } from "elec
 import type http from "node:http";
 import path from "node:path";
 import { dataDir, loadConfig, saveConfig, type DesktopConfig } from "./config";
-import { startPostgres, type RunningPostgres } from "./postgres";
-import { runNodeToEnd, sourcePaths, startGateway, startServices, type RunningServices } from "./services";
+import { postgresBinDir, startPostgres, type RunningPostgres } from "./postgres";
+import { runNodeToEnd, packagedPaths, sourcePaths, startGateway, startServices, type RunningServices } from "./services";
 import { createSplash, setSplashMessage } from "./splash";
 import { handleDesktopRoute } from "./desktop-routes";
 import { SyncAgent } from "./sync/agent";
@@ -209,13 +209,14 @@ async function boot(): Promise<void> {
   const progress = (message: string) => setSplashMessage(splash, message);
   try {
     config = loadConfig();
-    const paths = sourcePaths(repoRoot);
+    const paths = app.isPackaged ? packagedPaths(process.resourcesPath) : sourcePaths(repoRoot);
     db = await startPostgres(
       {
         databaseDir: dataDir("pgdata"),
         port: config.pgPort,
         superPassword: config.pgSuperPassword,
         runtimePassword: config.pgRuntimePassword,
+        binDir: postgresBinDir(repoRoot, app.isPackaged ? process.resourcesPath : undefined),
       },
       paths.migrations,
       progress,

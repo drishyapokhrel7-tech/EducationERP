@@ -1,7 +1,9 @@
 import pg from "pg";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { spawn } from "node:child_process";
 
 // The ERP's own Postgres, inside the app's data folder. Same engine as the
 // cloud database (Neon), so the API runs unchanged: row-level security,
@@ -30,6 +32,34 @@ export interface PostgresOptions {
   port: number;
   superPassword: string;
   runtimePassword: string;
+  /** Folder holding initdb, pg_ctl and postgres (see postgresBinDir). */
+  binDir: string;
+}
+
+/**
+ * Where the Postgres programs are. Installed apps ship them in
+ * resources/postgres; from source they come from the @embedded-postgres
+ * package for this platform (a dependency of apps/desktop).
+ */
+export function postgresBinDir(repoRoot: string, resourcesPath?: string): string {
+  if (resourcesPath) return path.join(resourcesPath, "postgres", "bin");
+  const platform = process.platform === "win32" ? "windows" : process.platform;
+  return path.join(repoRoot, "node_modules", "@embedded-postgres", `${platform}-${process.arch}`, "native", "bin");
+}
+
+function run(binDir: string, program: string, args: string[]): Promise<{ code: number; output: string }> {
+  const exe = path.join(binDir, process.platform === "win32" ? `${program}.exe` : program);
+  return new Promise((resolve, reject) => {
+    const child = spawn(exe, args, {
+      env: { ...process.env, LC_MESSAGES: "C", LANG: "C" },
+      windowsHide: true,
+    });
+    let output = "";
+    child.stdout.on("data", (d: Buffer) => (output += d.toString()));
+    child.stderr.on("data", (d: Buffer) => (output += d.toString()));
+    child.on("error", reject);
+    child.on("close", (code) => resolve({ code: code ?? 1, output }));
+  });
 }
 
 export async function startPostgres(
@@ -39,27 +69,59 @@ export async function startPostgres(
 ): Promise<RunningPostgres> {
   const databaseDir = config.databaseDir;
   const firstStart = !fs.existsSync(path.join(databaseDir, "PG_VERSION"));
-  // embedded-postgres is ESM-only; the main process is bundled as CommonJS.
-  const { default: EmbeddedPostgres } = await import("embedded-postgres");
-  const server = new EmbeddedPostgres({
-    databaseDir,
-    user: SUPERUSER,
-    password: config.superPassword,
-    port: config.port,
-    persistent: true,
-    authMethod: "scram-sha-256",
-    // Only this PC can reach the database; LAN devices go through the API.
-    postgresFlags: ["-c", "listen_addresses=127.0.0.1"],
-    onLog: () => {},
-    onError: (e) => console.error("[postgres]", e),
-  });
+  const { binDir } = config;
+  const logFile = path.join(path.dirname(databaseDir), "logs", "postgres.log");
+  fs.mkdirSync(path.dirname(logFile), { recursive: true });
 
   if (firstStart) {
     progress("Creating the database (first start only)…");
-    await server.initialise();
+    fs.mkdirSync(databaseDir, { recursive: true });
+    const pwFile = path.join(os.tmpdir(), `edu-pg-${crypto.randomBytes(6).toString("hex")}`);
+    fs.writeFileSync(pwFile, `${config.superPassword}\n`, { mode: 0o600 });
+    try {
+      // UTF-8 everywhere (Nepali text), and the C locale, which works with
+      // it on every system (a Windows locale would pick a legacy encoding).
+      const init = await run(binDir, "initdb", [
+        `--pgdata=${databaseDir}`,
+        "--auth=scram-sha-256",
+        `--username=${SUPERUSER}`,
+        `--pwfile=${pwFile}`,
+        "--encoding=UTF8",
+        "--locale=C",
+      ]);
+      if (init.code !== 0) throw new Error(`Creating the database failed: ${init.output.trim()}`);
+    } finally {
+      fs.rmSync(pwFile, { force: true });
+    }
   }
+
   progress("Starting the database…");
-  await server.start();
+  // A server left running by a crash: stop it so it restarts with this
+  // start's settings.
+  if ((await run(binDir, "pg_ctl", ["status", "-D", databaseDir])).code === 0) {
+    await run(binDir, "pg_ctl", ["stop", "-D", databaseDir, "-m", "fast", "-w"]);
+  }
+  // pg_ctl, not postgres directly: on Windows it drops administrator
+  // rights, which Postgres refuses to run with. Only this PC can reach
+  // the database; LAN devices go through the API.
+  const started = await run(binDir, "pg_ctl", [
+    "start",
+    "-D",
+    databaseDir,
+    "-l",
+    logFile,
+    "-w",
+    "-t",
+    "120",
+    "-o",
+    `-p ${config.port} -c listen_addresses=127.0.0.1`,
+  ]);
+  if (started.code !== 0) {
+    throw new Error(`The database didn't start: ${started.output.trim()} (see ${logFile})`);
+  }
+  const stop = async () => {
+    await run(binDir, "pg_ctl", ["stop", "-D", databaseDir, "-m", "fast", "-w"]);
+  };
 
   const client = (database = DB_NAME) =>
     new pg.Client({
@@ -115,7 +177,7 @@ export async function startPostgres(
     ownerUrl: url(SUPERUSER, config.superPassword),
     runtimeUrl: url(RUNTIME_ROLE, config.runtimePassword),
     pgvector,
-    stop: () => server.stop(),
+    stop,
     client: () => client(),
   };
 }

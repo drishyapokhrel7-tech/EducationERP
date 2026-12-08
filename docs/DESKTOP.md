@@ -11,7 +11,7 @@ system, and (coming) phones on the school LAN.
    ├─ window (Electron) + tray
    ├─ gateway :8800   /     → web UI   (apps/web, Next standalone build)
    │                  /api  → API      (services/api, unchanged, DESKTOP_MODE=1)
-   ├─ Postgres 17 (embedded-postgres) on 127.0.0.1:54329, data in <app data>/pgdata
+   ├─ Postgres 17 (binaries from @embedded-postgres, run with pg_ctl) on 127.0.0.1:54329, data in <app data>/pgdata
    ├─ <app data>/files   uploaded files (STORAGE_DRIVER=local)
    ├─ <app data>/logs    api.log, web.log
    └─ sync agent  ⇄  web system API  /sync/*   (every 15 s, and 2 s after a write)
@@ -144,6 +144,36 @@ To use a real (already migrated) database as the cloud instead, set
 `HARNESS_CLOUD_URL` (owner) and `HARNESS_CLOUD_RUNTIME_URL` (`app_runtime`); the
 test schools it creates there are deleted at the end.
 
+## Installers and releases
+
+Installers are built from a Mac, for Windows (NSIS `.exe`, x64) and macOS
+(`.dmg`, Apple silicon, unsigned: the first time, right-click the app and
+choose Open):
+
+```bash
+cd apps/desktop
+pnpm build:api && pnpm build:web   # the API and the desktop web build
+pnpm dist:win                      # release/Ovexa-Education-Setup-<version>.exe
+pnpm dist:mac                      # release/Ovexa-Education-<version>-mac-arm64.dmg
+```
+
+`scripts/stage.mjs win|mac` gathers what the installed app runs into `stage/`:
+the API with its production `node_modules` and the Prisma engine for that
+system, the Next standalone server, and the Postgres programs (for Windows,
+from the `@embedded-postgres/windows-x64` package). `scripts/after-pack.cjs`
+copies them into the app's `resources/` (electron-builder leaves
+`node_modules` out of `extraResources`).
+
+Releases go to the public, installers-only repository
+`DRISHYAM-OVEXA/EducationERP-releases` (the source repository stays private),
+the same arrangement as Garment ERP. The website's Ovexa School page
+(`ovexa-technology-site`, `lib/solutions.js` → `releaseRepo`) links to the
+latest release's `.exe`. To publish, bump `version` in `apps/desktop/package.json`, then:
+
+```bash
+GH_TOKEN=<token with write access to the releases repo> pnpm release:win
+```
+
 ## Status
 
 | Phase | What | State |
@@ -152,7 +182,7 @@ test schools it creates there are deleted at the end.
 | 2 | Link to the school's cloud account, first download | built; passes the sync test against a local stand-in cloud and a Neon database |
 | 3 | Two-way sync with conflict list | built; same. Conflict list is recorded on the cloud, not yet shown in a UI |
 | 4 | Phones on the LAN (QR pairing) | planned |
-| 5 | Windows and macOS installers, auto-update | planned |
+| 5 | Windows and macOS installers, auto-update | installers built (macOS installer tested; Windows built from this Mac, not yet run on a Windows PC); auto-update not wired |
 
 ## Known gaps
 
@@ -164,8 +194,8 @@ test schools it creates there are deleted at the end.
 - **Face matching** stays cloud-only (no pgvector on the desktop), and
   `face_embeddings` don't sync.
 
-- **Backups**: the embedded Postgres build ships without `pg_dump`. Daily backups
-  arrive with the installers (phase 5), which will bundle it.
+- **Backups**: the bundled Postgres build ships without `pg_dump`, so daily
+  backups are not built yet.
 - **Electron's binary**: pnpm only runs install scripts for packages listed under
   `allowBuilds` in `pnpm-workspace.yaml`. `electron` is listed now; on an older
   checkout run `node node_modules/electron/install.js` once.

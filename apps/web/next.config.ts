@@ -11,6 +11,10 @@ const nextConfig: NextConfig = desktop
       output: "standalone",
       distDir: ".next-desktop",
       outputFileTracingRoot: path.join(__dirname, "../.."),
+      // Pictures are served as they are: the image optimizer needs sharp,
+      // a native module built per platform, and the installer is built
+      // for Windows from a Mac.
+      images: { unoptimized: true },
     }
   : {};
 

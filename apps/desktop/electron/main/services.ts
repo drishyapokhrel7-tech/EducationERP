@@ -7,7 +7,7 @@ import { dataDir, type DesktopConfig } from "./config";
 import type { RunningPostgres } from "./postgres";
 
 // Where the API, web UI and migrations live. From source that is the
-// monorepo itself; packaged builds (phase 5) copy them under resources/.
+// monorepo itself; installed apps have them under resources/.
 export interface AppPaths {
   apiMain: string;
   /** The API's seed: system roles and the permission catalogue. */
@@ -24,6 +24,18 @@ export function sourcePaths(repoRoot: string): AppPaths {
     apiDemoSeed: path.join(repoRoot, "services/api/dist/prisma/seed-demo.js"),
     webServer: path.join(repoRoot, "apps/web/.next-desktop/standalone/apps/web/server.js"),
     migrations: path.join(repoRoot, "services/api/prisma/migrations"),
+  };
+}
+
+/** Installed app: what scripts/stage.mjs put under resources/. */
+export function packagedPaths(resourcesPath: string): AppPaths {
+  const api = path.join(resourcesPath, "api");
+  return {
+    apiMain: path.join(api, "dist/src/main.js"),
+    apiSeed: path.join(api, "dist/prisma/seed.js"),
+    apiDemoSeed: path.join(api, "dist/prisma/seed-demo.js"),
+    webServer: path.join(resourcesPath, "web/apps/web/server.js"),
+    migrations: path.join(api, "prisma/migrations"),
   };
 }
 

@@ -1,0 +1,52 @@
+appId: np.ovexa.education.desktop
+electronVersion: 43.4.1
+productName: Ovexa Education
+copyright: Ovexa Technology
+directories:
+  output: release
+  buildResources: resources
+# The main process is bundled by electron-vite (pg included), so the app
+# itself needs no node_modules.
+files:
+  - out/main/**/*
+  - out/preload/**/*
+  - resources/**/*
+  - package.json
+  - "!node_modules/**/*"
+asar: true
+npmRebuild: false
+# The API, web UI and Postgres (stage/, from scripts/stage.mjs) are
+# copied into resources/ by this hook.
+afterPack: scripts/after-pack.cjs
+# Installed apps check this public, installers-only repository for
+# updates; the source repository stays private. Publishing
+# (pnpm release:win) needs GH_TOKEN with write access to it.
+publish:
+  provider: github
+  owner: DRISHYAM-OVEXA
+  repo: EducationERP-releases
+  releaseType: release
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: resources/icon.png
+nsis:
+  # No spaces, so the file on disk, the GitHub asset and latest.yml all use one name.
+  artifactName: Ovexa-Education-Setup-${version}.${ext}
+  oneClick: false
+  perMachine: true
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: Ovexa Education
+mac:
+  target:
+    - target: dmg
+      arch: [arm64]
+  icon: resources/icon.png
+  category: public.app-category.education
+  # Unsigned for now: the first time, right-click the app and choose Open.
+  identity: null
+dmg:
+  artifactName: Ovexa-Education-${version}-mac-arm64.${ext}

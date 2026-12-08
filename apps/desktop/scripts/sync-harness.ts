@@ -18,7 +18,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import pg from "pg";
-import { startPostgres, type RunningPostgres } from "../electron/main/postgres";
+import { postgresBinDir, startPostgres, type RunningPostgres } from "../electron/main/postgres";
 import { SyncAgent, type SyncLink } from "../electron/main/sync/agent";
 import { CloudClient } from "../electron/main/sync/cloud";
 
@@ -102,6 +102,7 @@ async function main() {
     port,
     superPassword: "harness",
     runtimePassword: "harness-runtime",
+    binDir: postgresBinDir(path.resolve(apiDir, "../..")),
   });
 
   // HARNESS_CLOUD_URL (owner) + HARNESS_CLOUD_RUNTIME_URL (app_runtime):
